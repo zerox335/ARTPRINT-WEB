@@ -1,8 +1,10 @@
 # ArtPrint Commerce V0.1
 
+**[Guía rápida: instalar, administrar y publicar ArtPrint](docs/INSTALAR-Y-PUBLICAR.md)**
+
 ## Inicio rápido en este equipo
 
-Haz doble clic en `INICIAR-ARTPRINT.cmd`. En el primer inicio, el lanzador instala dependencias si hacen falta, genera Prisma, inicia PostgreSQL local o Docker, aplica las migraciones, carga el catálogo y abre `http://127.0.0.1:3000`. Mantén abierta la ventana titulada `Servidor ArtPrint - no cerrar` mientras uses la tienda.
+Haz doble clic en `INICIAR-ARTPRINT.cmd`. En el primer inicio, el lanzador instala dependencias si hacen falta, genera Prisma, inicia PostgreSQL local o Docker, aplica las migraciones, carga el catálogo y abre `http://localhost:3000`. Mantén abierta la ventana titulada `Servidor ArtPrint - no cerrar` mientras uses la tienda.
 
 Base comercial de e-commerce para productos personalizados. El flujo vertical implementado es:
 
@@ -166,7 +168,7 @@ Desde administración, la bandeja **Pruebas para aprobación** permite subir el 
 
 ## Limitaciones honestas de V0.1
 
-- El constructor administrativo crea productos, una variante inicial, inventario, galería y varias vistas de mockup. La edición/versionado posterior, variantes adicionales y reglas avanzadas de precio quedan para el siguiente milestone.
+- El constructor administrativo crea productos, una variante inicial, inventario, galería y varias vistas de mockup. Incluye edición de producto, variantes adicionales e inventario. Las tarifas generales se administran desde /admin/configuracion; reglas avanzadas por producto quedan para una fase posterior.
 - La interfaz actual configura una zona imprimible y una exclusión protegida por vista; el contrato de servidor ya admite hasta seis zonas por mockup.
 - El inventario de referencias de carcasas es una fotografía inicial, no una sincronización automática. Once referencias tienen plantilla calibrada; las restantes no pueden comprarse ni personalizarse hasta cargar su mockup exacto.
 - El editor trabaja una vista a la vez y conserva elementos por área; todavía no incluye guías magnéticas ni alerta automática de DPI.
@@ -177,3 +179,12 @@ Desde administración, la bandeja **Pruebas para aprobación** permite subir el 
 - Impuestos y tarifas de transportadora son cero/fijos en V0.1; requieren reglas fiscales y carrier definidos por negocio.
 - Los adaptadores Wompi/Mercado Pago están implementados, pero las pruebas end-to-end con sus sandboxes requieren credenciales reales del comercio.
 - La aprobación ya incluye bandeja administrativa, versiones, comentarios y decisión del cliente; las notificaciones externas todavía requieren configurar un proveedor de correo o mensajería.
+
+
+### WhatsApp Business: asistente de ventas
+
+La bandeja de atención privada está disponible en `/admin/whatsapp`.
+El webhook, las respuestas de catálogo y la clasificación opcional por IA
+se habilitan con secretos del servidor; permanecen apagados en el modo demo.
+Consulta [la integración de WhatsApp](docs/INTEGRACION-WHATSAPP.md) para
+configurar Meta, OpenAI y la tarea de recuperación de la cola.

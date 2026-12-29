@@ -1,3 +1,6 @@
+import { getStoreSettings } from "@/src/modules/settings/infrastructure/store-settings";
+import type { ShippingSettings } from "@/src/modules/settings/domain/store-settings";
+import type { PriceQuote } from "@/src/modules/pricing/domain/price-engine";
 import { guestAssetHash } from "@/src/modules/files/application/asset-access";
 import { reserveInventory, settleInventory } from "@/src/modules/inventory/application/reservations";
 import { randomBytes } from "node:crypto";
@@ -16,6 +19,7 @@ import type { AuthenticatedUser } from "@/src/modules/identity/infrastructure/se
 
 export const createOrderSchema = z.object({
   idempotencyKey: z.string().uuid(),
+  expectedGrandTotal: z.number().int().min(0).max(2_147_483_647),
   items: z.array(z.object({
     ...quoteRequestSchema.shape,
     customization: customizationSpecSchema.optional(),
@@ -66,6 +70,10 @@ function orderNumber(): string {
   return `AP-${date}-${randomBytes(3).toString("hex").toUpperCase()}`;
 }
 
+export class PriceChangedError extends Error {
+  constructor(public readonly quotes: PriceQuote[], public readonly shippingSettings: ShippingSettings) { super("PRICE_CHANGED"); }
+}
+
 export async function createOrder(raw: CreateOrderInput, user: AuthenticatedUser) {
   assertProductionEnv();
   const input = createOrderSchema.parse(raw);
@@ -73,14 +81,16 @@ export async function createOrder(raw: CreateOrderInput, user: AuthenticatedUser
   if (existing) {
     if (existing.userId !== user.id) throw new Error("FORBIDDEN");
     if (existing.status === "CANCELLED") throw new Error("ORDER_CANCELLED");
+    if (existing.grandTotal !== input.expectedGrandTotal) throw new Error("EXISTING_ORDER_TOTAL");
     return { order: existing, checkoutUrl: existing.payments[0]?.checkoutUrl ?? null, reused: true };
   }
 
+  const settings = await getStoreSettings();
   const guestHash = await guestAssetHash();
   const pricedItems = await Promise.all(
     input.items.map(async (item) => {
       const [quote, product, customization] = await Promise.all([
-        quoteProduct(item),
+        quoteProduct(item, settings),
         catalogRepository.findByVariantId(item.variantId),
         canonicalCustomization(item.customization, user.id, guestHash),
       ]);
@@ -95,8 +105,9 @@ export async function createOrder(raw: CreateOrderInput, user: AuthenticatedUser
   const subtotal = pricedItems.reduce((sum, item) => sum + item.quote.subtotal, 0);
   const discountTotal = pricedItems.reduce((sum, item) => sum + item.quote.discountTotal, 0);
   const merchandiseTotal = subtotal - discountTotal;
-  const shippingTotal = shippingTotalForMerchandise(merchandiseTotal, input.shipping.method);
+  const shippingTotal = shippingTotalForMerchandise(merchandiseTotal, input.shipping.method, settings.shipping);
   const grandTotal = merchandiseTotal + shippingTotal;
+  if (grandTotal !== input.expectedGrandTotal) throw new PriceChangedError(pricedItems.map((item) => item.quote), settings.shipping);
   const number = orderNumber();
   const provider = paymentProvider();
   const reference = `${number}-${randomBytes(4).toString("hex")}`;

@@ -1,5 +1,6 @@
+import { variantBasePrice } from "@/src/modules/pricing/domain/catalog-price";
 import type { ProductView } from "@/src/modules/catalog/domain/catalog";
-import { techniqueModifiers } from "@/src/modules/pricing/domain/price-engine";
+import { defaultStoreSettings } from "@/src/modules/settings/domain/store-settings";
 
 function csvField(value: string) {
   // Keep spreadsheet users safe if the feed is opened manually.
@@ -7,7 +8,7 @@ function csvField(value: string) {
   return '"' + safe.replaceAll('"', '""') + '"';
 }
 
-export function metaCatalogCsv(products: ProductView[], appUrl: string) {
+export function metaCatalogCsv(products: ProductView[], appUrl: string, modifiers: Record<string, number> = defaultStoreSettings.techniqueModifiers) {
   const base = new URL(appUrl);
   if (base.protocol !== "https:") throw new Error("Meta catalog requires a public HTTPS URL");
   const rows = [["id", "title", "description", "availability", "condition", "price", "link", "image_link", "brand", "item_group_id"]];
@@ -15,7 +16,7 @@ export function metaCatalogCsv(products: ProductView[], appUrl: string) {
     const image = new URL(product.imageUrl, base);
     if (image.origin !== base.origin || !["/products/", "/brand/", "/api/catalog-images/"].some((prefix) => image.pathname.startsWith(prefix))) continue;
     for (const variant of product.variants) {
-      const price = product.basePrice + Math.max(0, variant.priceModifier) + (techniqueModifiers[product.techniques[0] ?? "DTF"] ?? 0);
+      const price = variantBasePrice(product, variant, modifiers);
       if (!Number.isSafeInteger(price) || price <= 0) continue;
       const url = new URL(`/productos/${encodeURIComponent(product.slug)}`, base);
       url.searchParams.set("variant", variant.id);

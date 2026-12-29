@@ -62,8 +62,9 @@ export function calculateQuote(context: PricingContext, rawRequest: QuoteRequest
     { code: "base", label: context.productName, amount: assertMoney(context.basePrice), kind: "BASE" },
   ];
 
-  if (context.variantModifier > 0) {
-    lines.push({ code: "variant", label: "Ajuste de variante", amount: assertMoney(context.variantModifier), kind: "VARIANT" });
+  if (context.variantModifier !== 0) {
+    if (!Number.isSafeInteger(context.variantModifier) || context.basePrice + context.variantModifier <= 0) throw new Error("INVALID_VARIANT_PRICE");
+    lines.push({ code: "variant", label: "Ajuste de variante", amount: context.variantModifier, kind: "VARIANT" });
   }
 
   const techniqueModifier = context.techniqueModifiers[request.technique] ?? 0;

@@ -1,3 +1,4 @@
+import { getStoreSettings } from "@/src/modules/settings/infrastructure/store-settings";
 import { whatsappContactUrl } from "@/src/modules/whatsapp/domain/contact";
 import Image from "next/image";
 import Link from "next/link";
@@ -21,7 +22,7 @@ import {
 import { ProductCard } from "@/components/product-card";
 import { catalogRepository } from "@/src/modules/catalog/infrastructure/catalog-repository";
 
-export const revalidate = 60;
+export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
   const [products, categories] = await Promise.all([catalogRepository.listProducts(), catalogRepository.listCategories()]);
@@ -33,7 +34,7 @@ export default async function HomePage() {
       { "@type": "WebSite", "@id": `${process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"}/#website`, name: "ArtPrint", url: process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000", inLanguage: "es-CO", publisher: { "@id": `${process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"}/#organization` } },
     ],
   };
-  const whatsapp = whatsappContactUrl(process.env.NEXT_PUBLIC_WHATSAPP_NUMBER, "Hola, tengo una idea y quiero ayuda para convertirla en un diseño personalizado.");
+  const whatsapp = whatsappContactUrl((await getStoreSettings()).whatsappNumber, "Hola, tengo una idea y quiero ayuda para convertirla en un diseño personalizado.");
 
   return (
     <>

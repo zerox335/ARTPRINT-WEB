@@ -1,10 +1,10 @@
 import Link from "next/link";
 import { BrandMark } from "@/components/brand-mark";
 import { whatsappContactUrl } from "@/src/modules/whatsapp/domain/contact";
-import { env } from "@/src/shared/env";
+import { getStoreSettings } from "@/src/modules/settings/infrastructure/store-settings";
 
-export function SiteFooter() {
-  const whatsapp = whatsappContactUrl(env.NEXT_PUBLIC_WHATSAPP_NUMBER, "Hola, necesito ayuda con ArtPrint.");
+export async function SiteFooter() {
+  const whatsapp = whatsappContactUrl((await getStoreSettings()).whatsappNumber, "Hola, necesito ayuda con ArtPrint.");
   return (
     <footer className="site-footer">
       <div className="container footer-grid">

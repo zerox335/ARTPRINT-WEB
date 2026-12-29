@@ -567,3 +567,67 @@ model InventoryReservation {
   @@id([orderId, inventoryId])
   @@index([inventoryId, status])
 }
+
+enum WhatsAppMode {
+  BOT
+  HUMAN
+  STOPPED
+}
+
+enum WhatsAppDirection {
+  INBOUND
+  OUTBOUND
+}
+
+enum WhatsAppMessageState {
+  QUEUED
+  PROCESSING
+  SENDING
+  SENT
+  SUPPRESSED
+  UNCERTAIN
+}
+
+model WhatsAppConversation {
+  id              String    @id @default(cuid())
+  phone           String    @unique
+  mode            WhatsAppMode @default(BOT)
+  aiAllowed       Boolean   @default(false)
+  lastInboundAt   DateTime
+  lastVariantId   String?
+  lastQuantity    Int?
+  leaseToken      String?
+  leaseUntil      DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  messages        WhatsAppMessage[]
+
+  @@index([mode, lastInboundAt])
+}
+
+model WhatsAppMessage {
+  id                String    @id @default(cuid())
+  conversationId    String
+  providerMessageId String?   @unique
+  direction         WhatsAppDirection
+  state             WhatsAppMessageState @default(QUEUED)
+  kind              String
+  body              String
+  occurredAt        DateTime
+  reply             String?
+  replyProviderId   String?
+  failureCode       String?
+  claimToken        String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  conversation      WhatsAppConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([state, createdAt])
+  @@index([conversationId, occurredAt])
+}
+
+model StoreConfiguration {
+  id        String   @id
+  data      Json
+  updatedAt DateTime @updatedAt
+}

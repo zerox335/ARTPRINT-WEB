@@ -1,10 +1,13 @@
+import { getStoreSettings } from "@/src/modules/settings/infrastructure/store-settings";
+import { minimumCatalogPrice } from "@/src/modules/pricing/domain/catalog-price";
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import type { ProductView } from "@/src/modules/catalog/domain/catalog";
 import { formatMoney } from "@/src/shared/money";
 
-export function ProductCard({ product }: { product: ProductView }) {
+export async function ProductCard({ product }: { product: ProductView }) {
+  const settings = await getStoreSettings();
   return (
     <article className="product-card">
       <Link href={`/productos/${product.slug}`} className="product-image-wrap">
@@ -15,7 +18,7 @@ export function ProductCard({ product }: { product: ProductView }) {
       <div className="product-card-body">
         <span>{product.readyMade && product.designTheme ? product.designTheme : product.categoryName}</span>
         <Link href={`/productos/${product.slug}`}><h3>{product.name}</h3></Link>
-        <div><strong>Desde {formatMoney(product.basePrice)}</strong><small>{product.readyMade ? "Diseño listo" : "Personalizable"}</small></div>
+        <div><strong>Desde {formatMoney(minimumCatalogPrice(product, settings.techniqueModifiers))}</strong><small>{product.readyMade ? "Diseño listo" : "Personalizable"}</small></div>
       </div>
     </article>
   );

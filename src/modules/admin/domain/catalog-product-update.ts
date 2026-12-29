@@ -86,6 +86,7 @@ export const catalogProductUpdateSchema = z.object({
   variants: z.array(variantSchema).min(1).max(100),
   mockups: z.array(mockupSchema).max(12),
 }).superRefine((product, context) => {
+  if (product.variants.some((variant) => product.basePrice + variant.priceModifier <= 0)) context.addIssue({ code: "custom", path: ["basePrice"], message: "El precio de cada variante debe ser mayor que cero" });
   if (product.customizable && product.mockups.length === 0) context.addIssue({ code: "custom", path: ["mockups"], message: "Un producto personalizable necesita al menos una vista" });
   if (product.readyMade && !product.designTheme) context.addIssue({ code: "custom", path: ["designTheme"], message: "Indica el tema del diseño listo" });
 });

@@ -1,5 +1,9 @@
+import { existsSync } from "node:fs";
+import { loadEnvFile } from "node:process";
 import { PrismaClient } from "@prisma/client";
 import { hash } from "bcryptjs";
+
+if (existsSync(".env")) loadEnvFile(".env");
 
 const prisma = new PrismaClient();
 

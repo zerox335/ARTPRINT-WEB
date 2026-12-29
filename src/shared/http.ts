@@ -8,6 +8,7 @@ export function apiError(error: unknown): NextResponse {
   }
   if (error instanceof Error && error.message === "UNAUTHENTICATED") return NextResponse.json({ error: "UNAUTHENTICATED", message: "Inicia sesión para continuar" }, { status: 401 });
   if (error instanceof Error && error.message === "FORBIDDEN") return NextResponse.json({ error: "FORBIDDEN", message: "No tienes permiso para realizar esta acción" }, { status: 403 });
+  if (error instanceof Error && error.message === "EXISTING_ORDER_TOTAL") return NextResponse.json({ error: "EXISTING_ORDER_TOTAL", message: "Ya existe un pedido con otro total. Revisa tus pedidos antes de iniciar otro pago." }, { status: 409 });
   if (error instanceof Error && error.message === "ORDER_CANCELLED") return NextResponse.json({ error: "ORDER_CANCELLED", message: "El intento anterior fue cancelado. Vuelve a intentar el pago." }, { status: 409 });
   if (error instanceof Error && error.message === "OUT_OF_STOCK") return NextResponse.json({ error: "OUT_OF_STOCK", message: "No hay suficientes unidades disponibles. Actualiza tu carrito." }, { status: 409 });
   if (error instanceof Error && error.message === "INVALID_ASSET") return NextResponse.json({ error: "INVALID_ASSET", message: "Vuelve a cargar tus imágenes de personalización." }, { status: 400 });

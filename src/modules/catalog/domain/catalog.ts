@@ -17,6 +17,7 @@ export type ProductVariantView = {
   technique?: string;
   priceModifier: number;
   available: boolean;
+  availableQuantity?: number; // undefined means stock is not tracked
 };
 
 export type PrintExclusionView = {

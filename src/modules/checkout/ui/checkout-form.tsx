@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import type { ShippingSettings } from "@/src/modules/settings/domain/store-settings";
+import type { PriceQuote } from "@/src/modules/pricing/domain/price-engine";
 import { CheckCircle2, ChevronRight, LockKeyhole, MapPin, Store, Truck, UserRound } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useCart } from "@/src/modules/cart/ui/cart-provider";
@@ -9,14 +11,15 @@ import { formatMoney } from "@/src/shared/money";
 
 type User = { id: string; name: string; email: string };
 
-export function CheckoutForm() {
-  const { lines, total, ready } = useCart();
+export function CheckoutForm({ shippingSettings }: { shippingSettings: ShippingSettings }) {
+  const { lines, total, ready, updateQuotes } = useCart();
   const [user, setUser] = useState<User | null | undefined>(undefined);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [deliveryMethod, setDeliveryMethod] = useState<"SHIPPING" | "PICKUP">("SHIPPING");
   const idempotencyKey = useRef(crypto.randomUUID());
-  const shipping = shippingTotalForMerchandise(total, deliveryMethod);
+  const [currentShipping, setCurrentShipping] = useState(shippingSettings);
+  const shipping = shippingTotalForMerchandise(total, deliveryMethod, currentShipping);
   useEffect(() => { fetch("/api/auth/me", { cache: "no-store" }).then((response) => response.json()).then((data: { user: User | null }) => setUser(data.user)).catch(() => setUser(null)); }, []);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -25,12 +28,17 @@ export function CheckoutForm() {
       const form = new FormData(event.currentTarget);
       const payload = {
         idempotencyKey: idempotencyKey.current,
+        expectedGrandTotal: total + shipping,
         items: checkoutItemsFromCart(lines),
         customer: { name: String(form.get("name")), email: String(form.get("email")), phone: String(form.get("phone")) },
         shipping: { method: deliveryMethod, recipient: String(form.get("name")), line1: String(form.get("line1") || "") || undefined, line2: String(form.get("line2") || "") || undefined, city: String(form.get("city") || "") || undefined, department: String(form.get("department") || "") || undefined, notes: String(form.get("notes") || "") || undefined },
       };
       const response = await fetch("/api/orders", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
-      const data = await response.json() as { checkoutUrl?: string; message?: string; error?: string; order?: { number: string }; reused?: boolean };
+      const data = await response.json() as { checkoutUrl?: string; message?: string; error?: string; order?: { number: string }; reused?: boolean; quotes?: PriceQuote[]; shippingSettings?: ShippingSettings };
+      if (data.error === "PRICE_CHANGED" && data.quotes?.length === lines.length && data.shippingSettings) {
+        updateQuotes(Object.fromEntries(lines.map((line, index) => [line.id, data.quotes![index]!])));
+        setCurrentShipping(data.shippingSettings);
+      }
       if (data.error === "ORDER_CANCELLED") idempotencyKey.current = crypto.randomUUID();
       if (!response.ok || !data.checkoutUrl) throw new Error(data.message ?? "No pudimos crear el pedido");
       if (data.order?.number && !data.reused) {

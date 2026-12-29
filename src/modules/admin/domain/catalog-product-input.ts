@@ -73,6 +73,7 @@ export const catalogProductInputSchema = z.object({
   galleryAssetIds: z.array(z.string().min(1).max(120)).min(1).max(20),
   mockups: z.array(mockupSchema).max(8),
 }).superRefine((product, context) => {
+  if (product.basePrice + product.variant.priceModifier <= 0) context.addIssue({ code: "custom", path: ["basePrice"], message: "El precio de cada variante debe ser mayor que cero" });
   if (product.customizable && product.mockups.length === 0) {
     context.addIssue({ code: "custom", path: ["mockups"], message: "Un producto personalizable necesita al menos un mockup" });
   }
