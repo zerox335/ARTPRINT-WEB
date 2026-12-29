@@ -33,3 +33,8 @@ export function removeCartLine(lines: readonly CartLine[], id: string): CartLine
 export function replaceCartLine(lines: readonly CartLine[], id: string, replacement: CartLine): CartLine[] {
   return lines.map((line) => (line.id === id ? replacement : line));
 }
+
+export function removePurchasedCartLines(lines: readonly CartLine[], ids: readonly string[]): CartLine[] {
+  const purchased = new Set(ids);
+  return lines.filter((line) => !purchased.has(line.id));
+}

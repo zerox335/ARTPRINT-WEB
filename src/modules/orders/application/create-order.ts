@@ -7,6 +7,7 @@ import { shippingTotalForMerchandise } from "@/src/modules/checkout/domain/check
 import { customizationSpecSchema, type CustomizationSpec } from "@/src/modules/customization/domain/customization";
 import { paymentProvider } from "@/src/modules/payments/infrastructure/providers";
 import { quoteProduct } from "@/src/modules/pricing/application/quote-product";
+import { validateOrderDesign } from "@/src/modules/orders/domain/validate-order-design";
 import { quoteRequestSchema } from "@/src/modules/pricing/domain/price-engine";
 import { env } from "@/src/shared/env";
 import type { AuthenticatedUser } from "@/src/modules/identity/infrastructure/session";
@@ -66,7 +67,10 @@ function orderNumber(): string {
 export async function createOrder(raw: CreateOrderInput, user: AuthenticatedUser) {
   const input = createOrderSchema.parse(raw);
   const existing = await prisma.order.findUnique({ where: { idempotencyKey: input.idempotencyKey }, include: { payments: true } });
-  if (existing) return { order: existing, checkoutUrl: existing.payments[0]?.checkoutUrl ?? null, reused: true };
+  if (existing) {
+    if (existing.userId !== user.id) throw new Error("FORBIDDEN");
+    return { order: existing, checkoutUrl: existing.payments[0]?.checkoutUrl ?? null, reused: true };
+  }
 
   const pricedItems = await Promise.all(
     input.items.map(async (item) => {
@@ -78,7 +82,7 @@ export async function createOrder(raw: CreateOrderInput, user: AuthenticatedUser
       if (!product) throw new Error("Product not found");
       const variant = product.variants.find((candidate) => candidate.id === item.variantId);
       if (!variant) throw new Error("Variant not found");
-      if (customization && customization.productId !== product.id) throw new Error("Customization product mismatch");
+      validateOrderDesign(product, item, customization);
       return { item, quote, product, variant, customization };
     }),
   );

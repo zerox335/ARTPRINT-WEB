@@ -23,3 +23,11 @@ export function resolveDesignDecision(input: {
     shouldTransitionOrder: input.orderStatus === "WAITING_CUSTOMER_APPROVAL",
   };
 }
+
+/** A customized item requires a proof, as does any item for which a proof was published. */
+export function allRequiredProofsApproved(items: readonly { customizationSnapshot: unknown; proofs: readonly { status: string }[] }[]): boolean {
+  return items.every((item) => {
+    const latestProof = item.proofs[0];
+    return latestProof ? latestProof.status === "APPROVED" : item.customizationSnapshot == null;
+  });
+}

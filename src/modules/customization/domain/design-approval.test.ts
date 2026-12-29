@@ -1,4 +1,5 @@
 import {
+  allRequiredProofsApproved,
   designDecisionSchema,
   resolveDesignDecision,
 } from "@/src/modules/customization/domain/design-approval";
@@ -28,4 +29,13 @@ describe("design approval", () => {
   it("does not rewind an order that already left the approval state", () => {
     expect(resolveDesignDecision({ approved: true, version: 1, orderStatus: "IN_PRODUCTION" }).shouldTransitionOrder).toBe(false);
   });
+});
+
+it("requires approval of each customized item and the latest published version", () => {
+  const approved = { customizationSnapshot: {}, proofs: [{ status: "APPROVED" }] };
+  const basic = { customizationSnapshot: null, proofs: [] };
+  expect(allRequiredProofsApproved([approved, basic])).toBe(true);
+  expect(allRequiredProofsApproved([approved, { customizationSnapshot: {}, proofs: [] }])).toBe(false);
+  expect(allRequiredProofsApproved([approved, { customizationSnapshot: null, proofs: [{ status: "PENDING" }] }])).toBe(false);
+  expect(allRequiredProofsApproved([{ customizationSnapshot: {}, proofs: [{ status: "CHANGES_REQUESTED" }, { status: "APPROVED" }] }])).toBe(false);
 });

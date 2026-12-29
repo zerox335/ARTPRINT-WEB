@@ -30,8 +30,11 @@ export function CheckoutForm() {
         shipping: { method: deliveryMethod, recipient: String(form.get("name")), line1: String(form.get("line1") || "") || undefined, line2: String(form.get("line2") || "") || undefined, city: String(form.get("city") || "") || undefined, department: String(form.get("department") || "") || undefined, notes: String(form.get("notes") || "") || undefined },
       };
       const response = await fetch("/api/orders", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
-      const data = await response.json() as { checkoutUrl?: string; message?: string };
+      const data = await response.json() as { checkoutUrl?: string; message?: string; order?: { number: string }; reused?: boolean };
       if (!response.ok || !data.checkoutUrl) throw new Error(data.message ?? "No pudimos crear el pedido");
+      if (data.order?.number && !data.reused) {
+        try { window.sessionStorage.setItem(`artprint:checkout:${data.order.number}`, JSON.stringify(lines.map((line) => line.id))); } catch { /* Payment can continue without cart cleanup. */ }
+      }
       window.location.assign(data.checkoutUrl);
     } catch (caught) { setError((caught as Error).message); setSubmitting(false); }
   }

@@ -15,7 +15,7 @@ const statusLabel: Record<string, string> = { PENDING_PAYMENT: "Pendiente de pag
 
 export function OrderResult() {
   const number = useSearchParams().get("order");
-  const { clear } = useCart();
+  const { ready, removePurchasedLines } = useCart();
   const [order, setOrder] = useState<OrderResultData | null>(null);
   const [error, setError] = useState("");
   const [comment, setComment] = useState<Record<string, string>>({});
@@ -27,9 +27,20 @@ export function OrderResult() {
     const data = await response.json() as { order?: OrderResultData; message?: string };
     if (!response.ok || !data.order) throw new Error(data.message ?? "Pedido no encontrado");
     setOrder(data.order);
-    if (data.order.paymentStatus === "APPROVED") clear();
     return data.order;
-  }, [clear, number]);
+  }, [number]);
+
+  useEffect(() => {
+    if (!ready || !order || order.paymentStatus !== "APPROVED" || order.number !== number) return;
+    try {
+      const key = `artprint:checkout:${order.number}`;
+      const raw = window.sessionStorage.getItem(key);
+      if (!raw) return;
+      const ids: unknown = JSON.parse(raw);
+      if (Array.isArray(ids) && ids.every((id) => typeof id === "string")) removePurchasedLines(ids);
+      window.sessionStorage.removeItem(key);
+    } catch { /* Keep the cart intact when the receipt is unavailable. */ }
+  }, [number, order, ready, removePurchasedLines]);
 
   useEffect(() => {
     let cancelled = false;

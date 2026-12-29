@@ -6,6 +6,7 @@ import {
   cartTotals,
   removeCartLine,
   replaceCartLine,
+  removePurchasedCartLines,
   type CartLine,
 } from "@/src/modules/cart/domain/cart";
 
@@ -20,6 +21,7 @@ type CartContextValue = {
   removeLine: (id: string) => void;
   replaceLine: (id: string, line: CartLine) => void;
   clear: () => void;
+  removePurchasedLines: (ids: readonly string[]) => void;
 };
 
 const CartContext = createContext<CartContextValue | null>(null);
@@ -51,12 +53,13 @@ export function CartProvider({ children }: { children: ReactNode }) {
     setLines((current) => appendCartLine(current, line, crypto.randomUUID()));
   }, []);
   const removeLine = useCallback((id: string) => setLines((current) => removeCartLine(current, id)), []);
-  const replaceLine = useCallback((id: string, line: CartLine) => setLines((current) => replaceCartLine(current, id, line)), []);
+  const replaceLine = useCallback((id: string, line: CartLine) => setLines((current) => replaceCartLine(current, id, { ...line, id: crypto.randomUUID() })), []);
+  const removePurchasedLines = useCallback((ids: readonly string[]) => setLines((current) => removePurchasedCartLines(current, ids)), []);
   const clear = useCallback(() => setLines([]), []);
   const totals = useMemo(() => cartTotals(lines), [lines]);
   const value = useMemo(
-    () => ({ lines, ready, ...totals, addLine, removeLine, replaceLine, clear }),
-    [lines, ready, totals, addLine, removeLine, replaceLine, clear],
+    () => ({ lines, ready, ...totals, addLine, removeLine, replaceLine, clear, removePurchasedLines }),
+    [lines, ready, totals, addLine, removeLine, replaceLine, clear, removePurchasedLines],
   );
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 }

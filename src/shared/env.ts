@@ -10,7 +10,7 @@ const envSchema = z.object({
   SESSION_SECRET: z.preprocess(emptyToUndefined, z.string().min(32).optional()),
   SESSION_COOKIE_NAME: z.string().default("artprint_session"),
   NEXT_PUBLIC_APP_URL: z.string().url().default("http://localhost:3000"),
-  NEXT_PUBLIC_WHATSAPP_NUMBER: z.string().regex(/^\d{10,15}$/).default("573001234567"),
+  NEXT_PUBLIC_WHATSAPP_NUMBER: z.preprocess(emptyToUndefined, z.string().regex(/^[1-9]\d{9,14}$/).optional()),
   DEMO_MODE: z.enum(["true", "false"]).default("true"),
   PAYMENT_PROVIDER: z.enum(["sandbox", "wompi", "mercadopago"]).default("sandbox"),
   STORAGE_DRIVER: z.enum(["local", "s3"]).default("local"),
