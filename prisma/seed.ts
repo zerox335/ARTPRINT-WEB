@@ -71,7 +71,7 @@ async function main() {
         update: { productId: product.id, name: variant.name, color: variant.color, colorHex: variant.colorHex, size: variant.size, material: variant.material, technique: variant.technique, priceModifier: variant.priceModifier, active: variant.available },
         create: { id: variant.id, productId: product.id, sku: variant.sku, name: variant.name, color: variant.color, colorHex: variant.colorHex, size: variant.size, material: variant.material, technique: variant.technique, priceModifier: variant.priceModifier, active: variant.available },
       });
-      await prisma.inventory.upsert({ where: { variantId: persistedVariant.id }, update: { tracked: false }, create: { variantId: persistedVariant.id, tracked: false, quantity: 0 } });
+      await prisma.inventory.upsert({ where: { variantId: persistedVariant.id }, update: {}, create: { variantId: persistedVariant.id, tracked: false, quantity: 0 } });
     }
     const grouped = Map.groupBy(product.printAreas, (area) => area.view);
     let mockupPosition = 0;

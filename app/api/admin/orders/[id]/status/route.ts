@@ -1,3 +1,4 @@
+import { settleInventory } from "@/src/modules/inventory/application/reservations";
 import { Prisma } from "@prisma/client";
 import { allRequiredProofsApproved } from "@/src/modules/customization/domain/design-approval";
 import { NextResponse, type NextRequest } from "next/server";
@@ -20,6 +21,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
       if (!order) return NextResponse.json({ error: "NOT_FOUND" }, { status: 404 });
       assertOrderTransition(order.status, input.status);
       if (["APPROVED", "IN_PRODUCTION"].includes(input.status) && !allRequiredProofsApproved(order.items)) return NextResponse.json({ error: "PROOFS_PENDING", message: "El cliente debe aprobar todos los diseños pendientes." }, { status: 409 });
+      if (input.status === "CANCELLED" && order.status === "PENDING_PAYMENT") await settleInventory(tx, id, false);
       await tx.order.update({ where: { id }, data: { status: input.status } });
       await tx.orderStatusHistory.create({ data: { orderId: id, actorId: user.id, fromStatus: order.status, toStatus: input.status, note: input.note } });
       await tx.auditLog.create({ data: { actorId: user.id, action: "ORDER_STATUS_CHANGED", entityType: "Order", entityId: id, before: { status: order.status }, after: { status: input.status }, metadata: { note: input.note } } });

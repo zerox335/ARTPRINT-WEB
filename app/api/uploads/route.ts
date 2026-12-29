@@ -1,3 +1,4 @@
+import { guestAssetHash } from "@/src/modules/files/application/asset-access";
 import { randomUUID } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/src/infrastructure/database/prisma";
@@ -32,10 +33,11 @@ export async function POST(request: NextRequest) {
     }
 
     const user = await currentUser();
+    const guestTokenHash = user ? undefined : await guestAssetHash(true);
     const key = `originals/${validated.sha256.slice(0, 2)}/${validated.sha256}-${randomUUID()}${validated.extension}`;
     await objectStorage().put({ key, bytes: validated.bytes, contentType: validated.mimeType, metadata: { sha256: validated.sha256 } });
     const asset = await prisma.uploadedAsset.create({
-      data: { userId: user?.id, storageKey: key, originalName: file.name.slice(0, 255), mimeType: validated.mimeType, sizeBytes: validated.sizeBytes, widthPx: validated.widthPx, heightPx: validated.heightPx, sha256: validated.sha256, status: "READY" },
+      data: { userId: user?.id, guestTokenHash, storageKey: key, originalName: file.name.slice(0, 255), mimeType: validated.mimeType, sizeBytes: validated.sizeBytes, widthPx: validated.widthPx, heightPx: validated.heightPx, sha256: validated.sha256, status: "READY" },
     });
     return NextResponse.json({ asset: { id: asset.id, url: `/api/uploads/${asset.id}`, mimeType: asset.mimeType, width: asset.widthPx, height: asset.heightPx } }, { status: 201 });
   } catch (error) {

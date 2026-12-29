@@ -31,7 +31,7 @@ export function OrderResult() {
   }, [number]);
 
   useEffect(() => {
-    if (!ready || !order || order.paymentStatus !== "APPROVED" || order.number !== number) return;
+    if (!ready || !order || order.paymentStatus !== "APPROVED" || ["CANCELLED", "PENDING_PAYMENT"].includes(order.status) || order.number !== number) return;
     try {
       const key = `artprint:checkout:${order.number}`;
       const raw = window.sessionStorage.getItem(key);
@@ -79,6 +79,7 @@ export function OrderResult() {
 
   if (error && !order) return <section className="empty-state container"><XCircle size={36} /><h1>No pudimos consultar el pedido</h1><p>{error}</p><Link className="button button-primary" href="/mi-cuenta">Ir a mi cuenta</Link></section>;
   if (!order) return <div className="page-loader"><span /><p>Confirmando el estado con la pasarela…</p></div>;
+  if (order.status === "CANCELLED" || (order.status === "PENDING_PAYMENT" && order.paymentStatus === "APPROVED")) return <section className="result-page container"><div className="result-icon pending"><Clock3 size={42} /></div><p className="eyebrow">Pedido {order.number}</p><h1>{order.paymentStatus === "APPROVED" ? "Pago en revisión manual" : "Pedido cancelado"}</h1><p>{order.paymentStatus === "APPROVED" ? "Recibimos la confirmación del pago, pero debemos revisar el pedido antes de producirlo. Contacta con ArtPrint." : "El pedido fue cancelado. Si deseas comprar de nuevo, regresa a tu carrito."}</p><div className="result-actions"><Link className="button button-gradient" href="/mi-cuenta">Mis pedidos</Link><Link className="button button-secondary" href="/carrito">Volver al carrito</Link></div></section>;
   if (order.paymentStatus !== "APPROVED") return <section className="result-page container"><div className="result-icon pending"><Clock3 size={42} /></div><p className="eyebrow">Pedido {order.number}</p><h1>Pago en verificación</h1><p>No marcamos el pedido como pagado por una redirección. Esperamos la confirmación auténtica de la pasarela.</p><strong>{formatMoney(order.total)}</strong><div className="result-actions"><Link className="button button-gradient" href="/mi-cuenta"><PackageSearch size={18} /> Consultar más tarde</Link><Link className="button button-secondary" href="/catalogo">Volver al catálogo</Link></div></section>;
 
   const pendingProofs = order.items.flatMap((item) => item.proofs.filter((proof) => proof.status === "PENDING").map((proof) => ({ item, proof })));

@@ -43,3 +43,40 @@ ni el aspecto de todos los mockups (los binarios no se descargaron en esta copia
 
 No se debe habilitar checkout con dinero real hasta completar los pendientes
 de prioridad alta y realizar pruebas de integración.
+
+## Segunda entrega: privacidad, inventario, pagos y catálogo Meta
+
+- Las cargas de clientes requieren dueño autenticado o cookie de invitado
+  aleatoria, HttpOnly, con hash en la BD. La cookie dura siete días. Los
+  archivos invitados previos a esta migración deben cargarse de nuevo; el
+  identificador solo no concede acceso. Los archivos catalogados públicamente
+  tienen una ruta separada del optimizador de imágenes privadas. Las pruebas
+  de diseño están limitadas al dueño del pedido y personal autorizado.
+- Las cantidades físicas se reservan al crear el pedido (una reserva agregada
+  por variante). Se consumen una sola vez al confirmar el pago y se liberan al
+  cancelar un pedido impago o cuando el proveedor confirma un fallo. Una
+  cancelación de pedido pagado no repone automáticamente piezas ni reembolsa.
+  Los impagos no caducan automáticamente: el operador debe revisar pedidos
+  pendientes y cancelar los abandonados. Esto evita liberar una reserva
+  mientras un enlace antiguo siga pudiendo cobrar.
+- Los webhooks consultan la transacción en el proveedor y comparan referencia,
+  importe, moneda e identificación; las actualizaciones son serializables.
+  Los cobros tardíos, cobros dobles, contracargos o discrepancias se registran
+  para revisión humana en pedidos (no se despachan automáticamente). Pedidos
+  anteriores a esta migración con inventario controlado requieren revisión.
+- El editor de productos muestra unidades reservadas y disponibles, impide
+  modificar existencias usando una versión anterior y no permite disminuir
+  stock por debajo de las reservas ni deshabilitarlo mientras existan.
+  Los indicadores de ventas excluyen pedidos pendientes y cancelados.
+- Producción exige HTTPS, credenciales reales y modo demo apagado para
+  checkout y webhook. Sandbox local sigue disponible. No se probaron cobros
+  reales. El feed Meta no incluye datos privados ni se activa en demo.
+
+Antes de desplegar: realizar copia de seguridad de PostgreSQL, examinar
+inventarios preexistentes (reservado debe corresponder a pedidos activos),
+ejecutar `pnpm db:deploy`, y probar con base de datos de ensayo dos pedidos
+competidores para la última unidad, doble webhook y cancelación. No utilizar
+la base de producción para las pruebas. Confirmar que las imágenes de catálogo
+son públicas, las privadas no son accesibles por otra cuenta y que el
+almacenamiento local no se usa en hosting efímero. No se ha ejecutado esta
+migración contra tu base real ni se han vinculado cuentas externas.

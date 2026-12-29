@@ -1,11 +1,11 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/src/infrastructure/database/prisma";
 import type { CatalogProductUpdate } from "@/src/modules/admin/domain/catalog-product-update";
 
 export class CatalogProductUpdateError extends Error {
-  constructor(public readonly code: "PRODUCT_NOT_FOUND" | "CATEGORY_NOT_FOUND" | "ASSET_NOT_FOUND" | "CATALOG_CONFLICT" | "INVALID_REFERENCE") {
+  constructor(public readonly code: "PRODUCT_NOT_FOUND" | "CATEGORY_NOT_FOUND" | "ASSET_NOT_FOUND" | "CATALOG_CONFLICT" | "INVALID_REFERENCE" | "STOCK_RESERVED") {
     super(code);
   }
 }
@@ -17,10 +17,14 @@ function metadataRecord(value: unknown): Record<string, unknown> {
 export async function updateCatalogProduct(productId: string, input: CatalogProductUpdate, actorId: string) {
   const existing = await prisma.product.findUnique({
     where: { id: productId },
-    include: { variants: { select: { id: true } }, mockups: { include: { printAreas: { select: { id: true } } } } },
+    include: { images: { select: { url: true } }, variants: { select: { id: true } }, mockups: { include: { printAreas: { select: { id: true } } } } },
   });
   if (!existing) throw new CatalogProductUpdateError("PRODUCT_NOT_FOUND");
 
+  const existingUrls = new Set([...existing.images.map((image) => image.url), ...existing.mockups.map((mockup) => mockup.imageUrl)]);
+  for (const source of [...input.gallery, ...input.mockups]) {
+    if (!source.assetId && source.url?.startsWith("/api/uploads/") && !existingUrls.has(source.url)) throw new CatalogProductUpdateError("ASSET_NOT_FOUND");
+  }
   const assetIds = [...new Set([
     ...input.gallery.flatMap((image) => image.assetId ? [image.assetId] : []),
     ...input.mockups.flatMap((mockup) => mockup.assetId ? [mockup.assetId] : []),
@@ -111,6 +115,9 @@ export async function updateCatalogProduct(productId: string, input: CatalogProd
       const saved = variant.id
         ? await transaction.productVariant.update({ where: { id: variant.id }, data })
         : await transaction.productVariant.create({ data });
+      const stock = await transaction.inventory.findUnique({ where: { variantId: saved.id } });
+      if (stock && (!variant.inventoryVersion || stock.updatedAt.toISOString() !== variant.inventoryVersion)) throw new CatalogProductUpdateError("STOCK_RESERVED");
+      if (stock && stock.reserved > 0 && (!variant.trackInventory || variant.quantity < stock.reserved)) throw new CatalogProductUpdateError("STOCK_RESERVED");
       await transaction.inventory.upsert({ where: { variantId: saved.id }, update: { tracked: variant.trackInventory, quantity: variant.quantity }, create: { variantId: saved.id, tracked: variant.trackInventory, quantity: variant.quantity } });
     }
 
@@ -127,5 +134,5 @@ export async function updateCatalogProduct(productId: string, input: CatalogProd
 
     await transaction.auditLog.create({ data: { actorId, action: "CATALOG_PRODUCT_UPDATED", entityType: "Product", entityId: product.id, before: { name: existing.name, slug: existing.slug, status: existing.status }, after: { name: product.name, slug: product.slug, status: product.status, readyMade: input.readyMade, mockupCount: preparedMockups.length, printAreaCount: activePrintAreaIds.length } } });
     return product;
-  });
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
 }

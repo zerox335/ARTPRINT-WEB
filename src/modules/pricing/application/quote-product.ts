@@ -1,6 +1,7 @@
 import { catalogRepository } from "@/src/modules/catalog/infrastructure/catalog-repository";
 import {
   calculateQuote,
+  techniqueModifiers,
   type PriceQuote,
   type QuoteRequest,
 } from "@/src/modules/pricing/domain/price-engine";
@@ -9,7 +10,7 @@ export async function quoteProduct(request: QuoteRequest): Promise<PriceQuote> {
   const product = await catalogRepository.findByVariantId(request.variantId);
   if (!product) throw new Error("Product variant not found");
   const variant = product.variants.find((item) => item.id === request.variantId);
-  if (!variant || !variant.available) throw new Error("Product variant is unavailable");
+  if (!variant || !variant.available) throw new Error("OUT_OF_STOCK");
   const areaPrices = Object.fromEntries(
     product.printAreas.map((area) => [
       area.key,
@@ -28,7 +29,7 @@ export async function quoteProduct(request: QuoteRequest): Promise<PriceQuote> {
       basePrice: product.basePrice,
       variantModifier: variant.priceModifier,
       areaPrices,
-      techniqueModifiers: { DTF: 0, Sublimación: 0, "Vinilo textil": 2000, "Vinilo premium": 2500, UV: 4000, "Sublimación 3D": 5000 },
+      techniqueModifiers,
       personalizedTextPrice: 3000,
       volumeTiers: [
         { minimum: 12, discountPercent: 5 },

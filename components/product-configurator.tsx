@@ -9,8 +9,8 @@ import type { PriceQuote } from "@/src/modules/pricing/domain/price-engine";
 import { productInquiryMessage, whatsappContactUrl } from "@/src/modules/whatsapp/domain/contact";
 import { formatMoney } from "@/src/shared/money";
 
-export function ProductConfigurator({ product, whatsappNumber, appUrl }: { product: ProductView; whatsappNumber?: string; appUrl: string }) {
-  const firstVariant = product.variants.find((variant) => variant.available);
+export function ProductConfigurator({ product, whatsappNumber, appUrl, initialVariantId }: { product: ProductView; whatsappNumber?: string; appUrl: string; initialVariantId?: string }) {
+  const firstVariant = product.variants.find((variant) => variant.id === initialVariantId) ?? product.variants.find((variant) => variant.available);
   const [variantId, setVariantId] = useState(firstVariant?.id ?? "");
   const [quantity, setQuantity] = useState(1);
   const [receivedQuote, setQuote] = useState<PriceQuote | null>(null);
@@ -23,14 +23,14 @@ export function ProductConfigurator({ product, whatsappNumber, appUrl }: { produ
   const whatsapp = whatsappContactUrl(whatsappNumber, productInquiryMessage({ name: product.name, slug: product.slug, variant: variant?.name, sku: variant?.sku, quantity, appUrl }));
 
   useEffect(() => {
-    if (!variantId) return;
+    if (!variantId || !variant?.available) return;
     const controller = new AbortController();
     fetch("/api/pricing/quote", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ variantId, quantity, technique, areas: [] }), signal: controller.signal })
       .then(async (response) => { if (!response.ok) throw new Error("No pudimos actualizar el precio"); return response.json() as Promise<{ quote: PriceQuote }>; })
       .then((data) => { setQuote(data.quote); setError(""); })
       .catch((caught: unknown) => { if ((caught as Error).name !== "AbortError") { setQuote(null); setError((caught as Error).message); } });
     return () => controller.abort();
-  }, [variantId, quantity, technique]);
+  }, [variantId, quantity, technique, variant?.available]);
 
   function addBasicProduct() {
     if (!quote || !variant) return;
@@ -44,8 +44,9 @@ export function ProductConfigurator({ product, whatsappNumber, appUrl }: { produ
       <div className="option-group"><div className="option-label"><span>Elige una variante</span><span>{variant?.sku}</span></div><div className="option-cards">{product.variants.map((item) => <button key={item.id} className={item.id === variantId ? "option-card selected" : "option-card"} onClick={() => setVariantId(item.id)} disabled={!item.available}>{item.name}</button>)}</div></div>
       <div className="option-group"><div className="option-label"><span>Cantidad</span><span>{quantity >= 12 ? "Descuento por volumen aplicado" : "Descuento desde 12 unidades"}</span></div><div className="quantity-control"><button onClick={() => setQuantity((value) => Math.max(1, value - 1))} aria-label="Restar unidad"><Minus size={15} /></button><input aria-label="Cantidad" type="number" min="1" max="1000" value={quantity} onChange={(event) => setQuantity(Math.max(1, Math.min(1000, Math.floor(Number(event.target.value) || 1))))} /><button onClick={() => setQuantity((value) => Math.min(1000, value + 1))} aria-label="Sumar unidad"><Plus size={15} /></button></div></div>
       {quote && <div className="quote-inline"><span>{quantity} {quantity === 1 ? "unidad" : "unidades"}{quote.discountPercent ? ` · ${quote.discountPercent}% de descuento` : ""}</span><strong>{formatMoney(quote.total)}</strong></div>}
+      {!variant?.available && <p className="inline-alert">Esta variante no tiene existencias disponibles.</p>}
       {error && <p className="inline-alert" role="alert">{error}</p>}
-      <div className="product-actions"><button className="button button-secondary" onClick={addBasicProduct} disabled={!quote}>{added ? <><Check size={18} /> Agregado</> : product.readyMade ? "Agregar diseño listo" : "Agregar sin diseño"}</button>{product.customizable && <Link className="button button-gradient" href={`/personalizar/${product.slug}?variant=${variantId}&quantity=${quantity}`}><Sparkles size={18} /> {product.readyMade ? "Añadir personalización" : "Personalizar ahora"}</Link>}{whatsapp && <a className="button button-secondary" style={{ gridColumn: "1 / -1" }} href={whatsapp} target="_blank" rel="noreferrer"><MessageCircle size={18} /> Consultar por WhatsApp</a>}</div>
+      <div className="product-actions"><button className="button button-secondary" onClick={addBasicProduct} disabled={!quote}>{added ? <><Check size={18} /> Agregado</> : product.readyMade ? "Agregar diseño listo" : "Agregar sin diseño"}</button>{product.customizable && variant?.available && <Link className="button button-gradient" href={`/personalizar/${product.slug}?variant=${variantId}&quantity=${quantity}`}><Sparkles size={18} /> {product.readyMade ? "Añadir personalización" : "Personalizar ahora"}</Link>}{whatsapp && <a className="button button-secondary" style={{ gridColumn: "1 / -1" }} href={whatsapp} target="_blank" rel="noreferrer"><MessageCircle size={18} /> Consultar por WhatsApp</a>}</div>
       <div className="feature-list"><div><ShieldCheck size={18} /><span>Pago confirmado solo por webhook seguro</span></div><div><Check size={18} /><span>Prueba de diseño antes de producción</span></div><div><Truck size={18} /><span>{product.leadTime} tras aprobación</span></div></div>
     </div>
   );

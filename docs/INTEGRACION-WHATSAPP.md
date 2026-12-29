@@ -38,3 +38,27 @@ de ejemplo. Reinicia en desarrollo o reconstruye al cambiar estas variables.
 
 El catálogo de Meta, los mensajes automáticos y los servicios de producción
 quedan sin activar hasta disponer de sus credenciales y completar las pruebas.
+
+## Segunda entrega: catálogo sincronizable
+
+En el servidor real, con `DEMO_MODE=false`, PostgreSQL y
+`NEXT_PUBLIC_APP_URL` HTTPS, se genera un CSV público en:
+`https://TU-DOMINIO/api/integrations/meta/catalog`.
+
+El archivo contiene únicamente productos publicados: SKU por variante, precio
+base de la opción, disponibilidad real, descripción, fotografía pública y
+enlace que selecciona la variante. No contiene datos de clientes o costos.
+Los productos sin stock se marcan agotados; la personalización adicional se
+cotiza aparte. La caché del archivo es de cinco minutos. No publica productos
+ficticios del modo demo.
+
+En Commerce Manager, crea o abre el catálogo de ArtPrint y agrega el archivo
+como una fuente de datos periódica mediante su URL. Después de validar el
+archivo en Meta, vincula ese catálogo al número de WhatsApp Business cuando la
+cuenta lo permita. No hace falta duplicar el inventario en otra base de datos.
+La publicación y frecuencia de actualización dependen de la configuración
+real de Meta; aún no han sido probadas con una cuenta comercial.
+
+El webhook conversacional, las respuestas IA y la prospección se mantienen
+desactivados hasta configurar el número de Meta y sus credenciales. No enviar
+tokens por el chat: deben guardarse como secretos del hosting.

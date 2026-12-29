@@ -1,3 +1,5 @@
+import { guestAssetHash } from "@/src/modules/files/application/asset-access";
+import { reserveInventory, settleInventory } from "@/src/modules/inventory/application/reservations";
 import { randomBytes } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
@@ -9,7 +11,7 @@ import { paymentProvider } from "@/src/modules/payments/infrastructure/providers
 import { quoteProduct } from "@/src/modules/pricing/application/quote-product";
 import { validateOrderDesign } from "@/src/modules/orders/domain/validate-order-design";
 import { quoteRequestSchema } from "@/src/modules/pricing/domain/price-engine";
-import { env } from "@/src/shared/env";
+import { assertProductionEnv, env } from "@/src/shared/env";
 import type { AuthenticatedUser } from "@/src/modules/identity/infrastructure/session";
 
 export const createOrderSchema = z.object({
@@ -40,14 +42,14 @@ export const createOrderSchema = z.object({
 
 export type CreateOrderInput = z.infer<typeof createOrderSchema>;
 
-async function canonicalCustomization(spec: CustomizationSpec | undefined, userId: string): Promise<CustomizationSpec | undefined> {
+async function canonicalCustomization(spec: CustomizationSpec | undefined, userId: string, guestHash?: string): Promise<CustomizationSpec | undefined> {
   if (!spec) return undefined;
   const imageElements = spec.elements.filter((element) => element.type === "IMAGE");
   const assetIds = [...new Set(imageElements.map((element) => element.assetId))];
   const assets = assetIds.length
-    ? await prisma.uploadedAsset.findMany({ where: { id: { in: assetIds }, status: "READY", OR: [{ userId }, { userId: null }] } })
+    ? await prisma.uploadedAsset.findMany({ where: { id: { in: assetIds }, status: "READY", OR: [{ userId }, ...(guestHash ? [{ userId: null, guestTokenHash: guestHash }] : [])] } })
     : [];
-  if (assets.length !== assetIds.length) throw new Error("Uno o más archivos de personalización no están disponibles");
+  if (assets.length !== assetIds.length) throw new Error("INVALID_ASSET");
   const byId = new Map(assets.map((asset) => [asset.id, asset]));
   return {
     ...spec,
@@ -65,19 +67,22 @@ function orderNumber(): string {
 }
 
 export async function createOrder(raw: CreateOrderInput, user: AuthenticatedUser) {
+  assertProductionEnv();
   const input = createOrderSchema.parse(raw);
   const existing = await prisma.order.findUnique({ where: { idempotencyKey: input.idempotencyKey }, include: { payments: true } });
   if (existing) {
     if (existing.userId !== user.id) throw new Error("FORBIDDEN");
+    if (existing.status === "CANCELLED") throw new Error("ORDER_CANCELLED");
     return { order: existing, checkoutUrl: existing.payments[0]?.checkoutUrl ?? null, reused: true };
   }
 
+  const guestHash = await guestAssetHash();
   const pricedItems = await Promise.all(
     input.items.map(async (item) => {
       const [quote, product, customization] = await Promise.all([
         quoteProduct(item),
         catalogRepository.findByVariantId(item.variantId),
-        canonicalCustomization(item.customization, user.id),
+        canonicalCustomization(item.customization, user.id, guestHash),
       ]);
       if (!product) throw new Error("Product not found");
       const variant = product.variants.find((candidate) => candidate.id === item.variantId);
@@ -100,6 +105,7 @@ export async function createOrder(raw: CreateOrderInput, user: AuthenticatedUser
     const createdOrder = await tx.order.create({
       data: {
         number,
+        stockManaged: true,
         userId: user.id,
         status: "PENDING_PAYMENT",
         subtotal,
@@ -130,12 +136,19 @@ export async function createOrder(raw: CreateOrderInput, user: AuthenticatedUser
       },
       include: { items: true },
     });
+    // Claim guest uploads atomically; a second account cannot reuse them.
+    const assetIds = [...new Set(pricedItems.flatMap(({ customization }) => customization?.elements.flatMap((element) => element.type === "IMAGE" ? [element.assetId] : []) ?? []))];
+    if (assetIds.length) {
+      if (guestHash) await tx.uploadedAsset.updateMany({ where: { id: { in: assetIds }, userId: null, guestTokenHash: guestHash, status: "READY" }, data: { userId: user.id, guestTokenHash: null } });
+      if (await tx.uploadedAsset.count({ where: { id: { in: assetIds }, userId: user.id, status: "READY" } }) !== assetIds.length) throw new Error("INVALID_ASSET");
+    }
+    await reserveInventory(tx, createdOrder.id, pricedItems.map(({ item }) => item));
     const createdPayment = await tx.payment.create({
       data: { orderId: createdOrder.id, provider: provider.name, providerReference: reference, status: "CREATED", amount: grandTotal },
     });
     await tx.businessEvent.create({ data: { name: "checkout_started", userId: user.id, entityType: "Order", entityId: createdOrder.id, properties: { total: grandTotal, itemCount: pricedItems.length } } });
     return { order: createdOrder, payment: createdPayment };
-  });
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
 
   try {
     const checkout = await provider.createCheckout({
@@ -148,13 +161,20 @@ export async function createOrder(raw: CreateOrderInput, user: AuthenticatedUser
       returnUrl: `${env.NEXT_PUBLIC_APP_URL}/checkout/resultado?order=${encodeURIComponent(order.number)}`,
       webhookUrl: `${env.NEXT_PUBLIC_APP_URL}/api/payments/webhooks/${provider.name}`,
     });
-    await prisma.payment.update({
-      where: { id: payment.id },
-      data: { status: "PENDING", checkoutUrl: checkout.checkoutUrl, providerPaymentId: checkout.providerPaymentId, rawResponse: checkout.raw as Prisma.InputJsonValue },
+    await prisma.$transaction(async (tx) => {
+      await tx.payment.update({ where: { id: payment.id }, data: { checkoutUrl: checkout.checkoutUrl, rawResponse: checkout.raw as Prisma.InputJsonValue } });
+      await tx.payment.updateMany({ where: { id: payment.id, status: "CREATED" }, data: { status: "PENDING", providerPaymentId: checkout.providerPaymentId } });
     });
     return { order, checkoutUrl: checkout.checkoutUrl, reused: false };
   } catch (error) {
-    await prisma.payment.update({ where: { id: payment.id }, data: { status: "ERROR", rawResponse: { message: error instanceof Error ? error.message : "Provider error" } } });
+    await prisma.$transaction(async (tx) => {
+      const changed = await tx.payment.updateMany({ where: { id: payment.id, status: "CREATED" }, data: { status: "ERROR", rawResponse: { message: error instanceof Error ? error.message : "Provider error" } } });
+      if (changed.count) {
+        await settleInventory(tx, order.id, false);
+        await tx.order.update({ where: { id: order.id }, data: { status: "CANCELLED" } });
+        await tx.orderStatusHistory.create({ data: { orderId: order.id, fromStatus: "PENDING_PAYMENT", toStatus: "CANCELLED", note: "No se pudo iniciar el pago" } });
+      }
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
     throw error;
   }
 }

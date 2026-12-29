@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { assertMoney } from "@/src/shared/money";
 
+export const techniqueModifiers: Record<string, number> = { DTF: 0, Sublimación: 0, "Vinilo textil": 2000, "Vinilo premium": 2500, UV: 4000, "Sublimación 3D": 5000 };
+
 export const quoteRequestSchema = z.object({
   variantId: z.string().min(1).max(100),
   quantity: z.coerce.number().int().min(1).max(1000),

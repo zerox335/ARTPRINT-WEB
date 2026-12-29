@@ -188,7 +188,7 @@ export function CatalogProductBuilder({ categories }: { categories: Array<{ id: 
       <section className="builder-section">
         <div className="builder-section-title"><span>03</span><div><h2>Fotografías y galería</h2><p>La primera imagen será la portada. Los mockups cargados también se agregan automáticamente.</p></div></div>
         <AdminImageUploader label="Agregar fotografía" hint="PNG o JPG, máximo 12 MB y 12000 × 12000 px." onUploaded={addToGallery} />
-        {gallery.length > 0 && <div className="admin-gallery-list">{gallery.map((asset, index) => <div key={asset.id}><Image src={asset.url} alt={asset.name} width={asset.width} height={asset.height} /><span>{index === 0 ? "Portada" : `Galería ${index + 1}`}</span><button type="button" onClick={() => setGallery((current) => current.filter((item) => item.id !== asset.id))} aria-label={`Quitar ${asset.name}`}><Trash2 size={15} /></button></div>)}</div>}
+        {gallery.length > 0 && <div className="admin-gallery-list">{gallery.map((asset, index) => <div key={asset.id}><Image unoptimized src={asset.url} alt={asset.name} width={asset.width} height={asset.height} /><span>{index === 0 ? "Portada" : `Galería ${index + 1}`}</span><button type="button" onClick={() => setGallery((current) => current.filter((item) => item.id !== asset.id))} aria-label={`Quitar ${asset.name}`}><Trash2 size={15} /></button></div>)}</div>}
       </section>
 
       {customizable && <section className="builder-section">

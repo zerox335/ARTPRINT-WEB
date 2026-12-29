@@ -27,14 +27,18 @@ async function loadDbProducts(where?: { slug?: string; variantId?: string; categ
   return prisma.product.findMany({
     where: {
       status: "ACTIVE",
+      category: { active: true, ...(where?.category ? { slug: where.category } : {}) },
       ...(where?.slug ? { slug: where.slug } : {}),
       ...(where?.variantId ? { variants: { some: { id: where.variantId, active: true } } } : {}),
-      ...(where?.category ? { category: { slug: where.category } } : {}),
       ...(where?.query ? { OR: [{ name: { contains: where.query, mode: "insensitive" as const } }, { shortDescription: { contains: where.query, mode: "insensitive" as const } }] } : {}),
     },
-    include: { category: true, variants: { where: { active: true }, orderBy: { name: "asc" } }, images: { orderBy: { position: "asc" } }, mockups: { orderBy: { position: "asc" }, include: { printAreas: true } } },
+    include: { category: true, variants: { where: { active: true }, include: { inventory: true }, orderBy: { name: "asc" } }, images: { orderBy: { position: "asc" } }, mockups: { orderBy: { position: "asc" }, include: { printAreas: true } } },
     orderBy: [{ featured: "desc" }, { createdAt: "desc" }],
   });
+}
+
+function publicImageUrl(url: string): string {
+  return /^\/api\/uploads\/[a-zA-Z0-9-]+$/.test(url) ? url.replace("/api/uploads/", "/api/catalog-images/") : url;
 }
 
 function mapProduct(product: DbProduct): ProductView {
@@ -58,16 +62,16 @@ function mapProduct(product: DbProduct): ProductView {
     basePrice: product.basePrice,
     featured: product.featured,
     customizable: product.customizable,
-    imageUrl: product.images[0]?.url ?? product.mockups[0]?.imageUrl ?? "/products/camiseta.svg",
-    gallery: product.images.map((image) => image.url),
+    imageUrl: publicImageUrl(product.images[0]?.url ?? product.mockups[0]?.imageUrl ?? "/products/camiseta.svg"),
+    gallery: product.images.map((image) => publicImageUrl(image.url)),
     brand: typeof metadata.brand === "string" ? metadata.brand : undefined,
     series: typeof metadata.series === "string" ? metadata.series : undefined,
     deviceModel: typeof metadata.deviceModel === "string" ? metadata.deviceModel : undefined,
     badge: typeof metadata.badge === "string" ? metadata.badge : undefined,
     leadTime,
     techniques: techniques.length ? techniques : ["DTF"],
-    variants: product.variants.map((variant) => ({ id: variant.id, sku: variant.sku, name: variant.name, color: variant.color ?? undefined, colorHex: variant.colorHex ?? undefined, size: variant.size ?? undefined, material: variant.material ?? undefined, technique: variant.technique ?? undefined, priceModifier: variant.priceModifier, available: variant.active })),
-    printAreas: product.mockups.flatMap((mockup) => mockup.printAreas.filter((area) => !activePrintAreaIds || activePrintAreaIds.has(area.id)).map((area) => ({ id: area.id, key: `${mockup.view.toLocaleLowerCase("en")}-${area.name.toLocaleLowerCase("es").replaceAll(" ", "-")}`, name: area.name, view: mockup.view, x: area.x, y: area.y, width: area.width, height: area.height, realWidthCm: area.realWidthCm, realHeightCm: area.realHeightCm, allowOverflow: area.allowOverflow, shape: parsePrintAreaShape(printAreaShapes[area.id]), mirrorMockup: mockup.view === "RIGHT_SLEEVE", mockupImageUrl: mockup.imageUrl, exclusions: printExclusions[area.id] }))),
+    variants: product.variants.map((variant) => ({ id: variant.id, sku: variant.sku, name: variant.name, color: variant.color ?? undefined, colorHex: variant.colorHex ?? undefined, size: variant.size ?? undefined, material: variant.material ?? undefined, technique: variant.technique ?? undefined, priceModifier: variant.priceModifier, available: variant.active && (!variant.inventory?.tracked || variant.inventory.quantity > variant.inventory.reserved) })),
+    printAreas: product.mockups.flatMap((mockup) => mockup.printAreas.filter((area) => !activePrintAreaIds || activePrintAreaIds.has(area.id)).map((area) => ({ id: area.id, key: `${mockup.view.toLocaleLowerCase("en")}-${area.name.toLocaleLowerCase("es").replaceAll(" ", "-")}`, name: area.name, view: mockup.view, x: area.x, y: area.y, width: area.width, height: area.height, realWidthCm: area.realWidthCm, realHeightCm: area.realHeightCm, allowOverflow: area.allowOverflow, shape: parsePrintAreaShape(printAreaShapes[area.id]), mirrorMockup: mockup.view === "RIGHT_SLEEVE", mockupImageUrl: publicImageUrl(mockup.imageUrl), exclusions: printExclusions[area.id] }))),
     highlights,
     mockupStatus,
     readyMade: metadata.readyMade === true,
@@ -90,7 +94,7 @@ class HybridCatalogRepository implements CatalogRepository {
   }
   findBySlug(slug: string) { return this.withFallback(async () => { const [product] = await loadDbProducts({ slug }); return product ? mapProduct(product) : null; }, () => demoCatalog.findBySlug(slug)); }
   findByVariantId(variantId: string) { return this.withFallback(async () => { const [product] = await loadDbProducts({ variantId }); return product ? mapProduct(product) : null; }, () => demoCatalog.findByVariantId(variantId)); }
-  listCategories() { return this.withFallback(async () => prisma.category.findMany({ where: { active: true }, orderBy: { position: "asc" }, select: { id: true, name: true, slug: true, description: true, imageUrl: true } }).then((items) => items.map((item) => ({ ...item, description: item.description ?? "", imageUrl: item.imageUrl ?? "/products/camiseta.svg" }))), () => demoCatalog.listCategories()); }
+  listCategories() { return this.withFallback(async () => prisma.category.findMany({ where: { active: true }, orderBy: { position: "asc" }, select: { id: true, name: true, slug: true, description: true, imageUrl: true } }).then((items) => items.map((item) => ({ ...item, description: item.description ?? "", imageUrl: publicImageUrl(item.imageUrl ?? "/products/camiseta.svg") }))), () => demoCatalog.listCategories()); }
 }
 
 export const catalogRepository = new HybridCatalogRepository();

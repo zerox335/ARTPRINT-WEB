@@ -35,6 +35,8 @@ export type VerifiedPaymentEvent = {
   providerPaymentId?: string;
   reference?: string;
   status?: NormalizedPaymentStatus;
+  amountCop?: number;
+  currency?: string;
   raw: unknown;
 };
 

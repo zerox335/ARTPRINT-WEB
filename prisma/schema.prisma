@@ -258,6 +258,7 @@ model PrintArea {
 model UploadedAsset {
   id           String      @id @default(cuid())
   userId       String?
+  guestTokenHash String?
   storageKey   String      @unique
   originalName String
   mimeType     String
@@ -368,6 +369,8 @@ model Order {
   items           OrderItem[]
   payments        Payment[]
   statusHistory   OrderStatusHistory[]
+  stockManaged    Boolean @default(false)
+  reservations    InventoryReservation[]
 
   @@index([userId, createdAt])
   @@index([status, createdAt])
@@ -502,6 +505,7 @@ model Inventory {
   reorderAt   Int?
   updatedAt   DateTime @updatedAt
   variant     ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  reservations InventoryReservation[]
 }
 
 model AuditLog {
@@ -542,4 +546,24 @@ model RateLimitBucket {
   updatedAt DateTime @updatedAt
 
   @@index([resetAt])
+}
+
+enum ReservationStatus {
+  ACTIVE
+  CONSUMED
+  RELEASED
+}
+
+model InventoryReservation {
+  orderId     String
+  inventoryId String
+  quantity    Int
+  status      ReservationStatus @default(ACTIVE)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  order       Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  inventory   Inventory @relation(fields: [inventoryId], references: [id], onDelete: Restrict)
+
+  @@id([orderId, inventoryId])
+  @@index([inventoryId, status])
 }

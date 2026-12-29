@@ -2,7 +2,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-const options: Record<string, string[]> = { PAID: ["DESIGN_REVIEW", "CANCELLED"], DESIGN_REVIEW: ["APPROVED", "CANCELLED"], WAITING_CUSTOMER_APPROVAL: ["DESIGN_REVIEW", "CANCELLED"], APPROVED: ["IN_PRODUCTION", "CANCELLED"], IN_PRODUCTION: ["QUALITY_CONTROL", "CANCELLED"], QUALITY_CONTROL: ["IN_PRODUCTION", "READY"], READY: ["SHIPPED", "DELIVERED"], SHIPPED: ["DELIVERED"] };
+const options: Record<string, string[]> = { PENDING_PAYMENT: ["CANCELLED"], PAID: ["DESIGN_REVIEW", "CANCELLED"], DESIGN_REVIEW: ["APPROVED", "CANCELLED"], WAITING_CUSTOMER_APPROVAL: ["DESIGN_REVIEW", "CANCELLED"], APPROVED: ["IN_PRODUCTION", "CANCELLED"], IN_PRODUCTION: ["QUALITY_CONTROL", "CANCELLED"], QUALITY_CONTROL: ["IN_PRODUCTION", "READY"], READY: ["SHIPPED", "DELIVERED"], SHIPPED: ["DELIVERED"] };
 
 export function OrderStatusControl({ orderId, status }: { orderId: string; status: string }) {
   const router = useRouter();
@@ -12,6 +12,7 @@ export function OrderStatusControl({ orderId, status }: { orderId: string; statu
   if (!allowed.length) return <span className="admin-muted">Sin acciones</span>;
   async function change(nextStatus: string) {
     if (!nextStatus) return;
+    if (nextStatus === "CANCELLED" && !window.confirm("¿Cancelar este pedido? Si ya hubo un pago, revisa el reembolso por separado.")) return;
     setBusy(true);
     setError("");
     try {

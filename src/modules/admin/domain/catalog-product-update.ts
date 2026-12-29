@@ -57,6 +57,7 @@ const variantSchema = z.object({
   active: z.boolean().default(true),
   trackInventory: z.boolean().default(false),
   quantity: z.number().int().min(0).max(10_000_000).default(0),
+  inventoryVersion: z.string().datetime().optional(),
 });
 
 export const catalogProductUpdateSchema = z.object({

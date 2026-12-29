@@ -20,11 +20,13 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
         CATEGORY_NOT_FOUND: "La categoría seleccionada no está disponible",
         ASSET_NOT_FOUND: "Alguna imagen no existe, no terminó de cargar o no pertenece a tu cuenta",
         CATALOG_CONFLICT: "El slug o alguno de los SKU ya está en uso",
+        STOCK_RESERVED: "El inventario cambió o hay unidades reservadas. Actualiza la página y verifica las cantidades antes de guardar.",
         INVALID_REFERENCE: "Una variante, vista o área no pertenece a este producto",
       } as const;
-      return NextResponse.json({ error: error.code, message: messages[error.code] }, { status: error.code === "PRODUCT_NOT_FOUND" ? 404 : error.code === "CATALOG_CONFLICT" ? 409 : 400 });
+      return NextResponse.json({ error: error.code, message: messages[error.code] }, { status: error.code === "PRODUCT_NOT_FOUND" ? 404 : ["CATALOG_CONFLICT", "STOCK_RESERVED"].includes(error.code) ? 409 : 400 });
     }
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") return NextResponse.json({ error: "CATALOG_CONFLICT", message: "El slug, SKU o nombre de vista ya está en uso" }, { status: 409 });
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") return NextResponse.json({ error: "CONFLICT", message: "El inventario cambió. Actualiza y vuelve a intentarlo." }, { status: 409 });
     return apiError(error);
   }
 }

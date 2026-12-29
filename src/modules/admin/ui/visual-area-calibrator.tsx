@@ -61,7 +61,7 @@ export function VisualAreaCalibrator({ src, alt, width, height, area, shape = "R
   return <div className="visual-calibrator-shell">
     <div className="visual-calibrator-help"><Scaling size={17} /><span><strong>Ajuste visual con el mouse</strong>Arrastra cada cuadro para moverlo y sus esquinas para cambiar el tamaño.</span></div>
     <div ref={previewRef} className="admin-mockup-preview case-activation-preview visual-calibrator" style={{ aspectRatio: `${width}/${height}` }} onPointerMove={updateDrag} onPointerUp={finishDrag} onPointerCancel={finishDrag}>
-      <Image src={src} alt={alt} fill sizes="520px" draggable={false} />
+      <Image unoptimized src={src} alt={alt} fill sizes="520px" draggable={false} />
       <Rectangle kind="area" value={area} shape={shape} onChange={onAreaChange} onStart={startDrag} />
       {exclusion && onExclusionChange && <Rectangle kind="exclusion" value={exclusion} radius={exclusionRadius} onChange={onExclusionChange} onStart={startDrag} />}
     </div>

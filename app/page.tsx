@@ -21,6 +21,8 @@ import {
 import { ProductCard } from "@/components/product-card";
 import { catalogRepository } from "@/src/modules/catalog/infrastructure/catalog-repository";
 
+export const revalidate = 60;
+
 export default async function HomePage() {
   const [products, categories] = await Promise.all([catalogRepository.listProducts(), catalogRepository.listCategories()]);
   const featured = products.filter((product) => product.featured).slice(0, 3);
