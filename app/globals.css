@@ -1001,3 +1001,15 @@ img { max-width: 100%; height: auto; }
 .simple-image-actions { display:flex; justify-content:center; align-items:center; flex-wrap:wrap; gap:8px; }
 .simple-image-actions button { display:inline-flex; align-items:center; gap:5px; border:1px solid var(--line); border-radius:9px; padding:9px 10px; font-size:.72rem; background:white; color:var(--ink); font-weight:700; }
 .simple-image-actions .danger-tool { color:#b4234b; }
+
+/* Catalog quick form: optional information stays out of the way. */
+.catalog-extra { margin: 16px 0; border: 1px solid var(--line); padding: 12px 16px; border-radius: 12px; }
+.catalog-extra > summary { cursor: pointer; font-weight: 700; }
+.catalog-extra[open] > .form-grid { margin-top: 16px; }
+.admin-uploaded-image button { flex-shrink: 0; }
+
+.catalog-pagination { display: flex; justify-content: flex-end; gap: 16px; padding: 12px 20px; }
+.admin-catalog-search > div { flex-wrap: wrap; }
+.admin-catalog-search select { min-width: 155px; max-width: 100%; padding: 10px; border: 1px solid var(--line); border-radius: 10px; }
+#nuevo-producto { scroll-margin-top: 100px; }
+.admin-uploaded-image > .admin-upload-actions { gap: 6px; align-items: center; }

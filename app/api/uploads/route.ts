@@ -32,6 +32,9 @@ export async function POST(request: NextRequest) {
       }, { status: 201 });
     }
 
+    if (process.env.VERCEL === "1" && env.STORAGE_DRIVER !== "s3") {
+      return NextResponse.json({ error: "STORAGE_NOT_CONFIGURED", message: "El almacenamiento de imágenes en línea aún no está configurado. Contacta a administración." }, { status: 503 });
+    }
     const user = await currentUser();
     const guestTokenHash = user ? undefined : await guestAssetHash(true);
     const key = `originals/${validated.sha256.slice(0, 2)}/${validated.sha256}-${randomUUID()}${validated.extension}`;

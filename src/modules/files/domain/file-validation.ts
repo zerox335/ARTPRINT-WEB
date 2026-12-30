@@ -45,16 +45,16 @@ export async function validateUploadedImage(file: File): Promise<ValidatedUpload
   let mimeType: ValidatedUpload["mimeType"];
   let normalizedExtension: ValidatedUpload["extension"];
 
-  if (isPng(bytes) && file.type === "image/png" && extension === ".png") {
+  if (isPng(bytes)) {
     mimeType = "image/png";
     normalizedExtension = ".png";
-  } else if (isJpeg(bytes) && file.type === "image/jpeg" && (extension === ".jpg" || extension === ".jpeg")) {
+  } else if (isJpeg(bytes)) {
     mimeType = "image/jpeg";
     normalizedExtension = ".jpg";
-  } else if (isWebp(bytes) && file.type === "image/webp" && extension === ".webp") {
+  } else if (isWebp(bytes)) {
     mimeType = "image/webp";
     normalizedExtension = ".webp";
-  } else if (file.type === "image/svg+xml" || extension === ".svg") {
+  } else if (file.type === "image/svg+xml" && extension === ".svg") {
     validateSvg(bytes);
     mimeType = "image/svg+xml";
     normalizedExtension = ".svg";
@@ -62,7 +62,8 @@ export async function validateUploadedImage(file: File): Promise<ValidatedUpload
     throw new UploadValidationError("El contenido no coincide con el tipo de archivo declarado");
   }
 
-  const metadata = await sharp(bytes, { failOn: "error" }).metadata();
+  const metadata = await sharp(bytes, { failOn: "error", limitInputPixels: 12000 * 12000 }).metadata().catch(() => { throw new UploadValidationError("La imagen está dañada o no se puede leer. Exporta como PNG, JPG o WEBP."); });
+  if (metadata.format !== (normalizedExtension === ".jpg" ? "jpeg" : normalizedExtension.slice(1))) throw new UploadValidationError("El contenido de la imagen no es válido");
   const widthPx = metadata.width;
   const heightPx = metadata.height;
   if (!widthPx || !heightPx || widthPx > 12000 || heightPx > 12000) {

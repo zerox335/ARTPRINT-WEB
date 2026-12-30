@@ -39,11 +39,13 @@ export class LocalObjectStorage implements ObjectStorage {
 
 export class S3ObjectStorage implements ObjectStorage {
   private readonly client: S3Client;
+  private readonly supabaseEndpoint = Boolean(env.S3_ENDPOINT && /\.supabase\.co$/.test(new URL(env.S3_ENDPOINT).hostname));
 
   constructor() {
     if (!env.S3_BUCKET || !env.S3_ACCESS_KEY_ID || !env.S3_SECRET_ACCESS_KEY) throw new Error("S3 storage is not configured");
     this.client = new S3Client({
       endpoint: env.S3_ENDPOINT,
+      ...(this.supabaseEndpoint ? { requestChecksumCalculation: "WHEN_REQUIRED", responseChecksumValidation: "WHEN_REQUIRED" } as const : {}),
       region: env.S3_REGION,
       forcePathStyle: env.S3_FORCE_PATH_STYLE === "true",
       credentials: { accessKeyId: env.S3_ACCESS_KEY_ID, secretAccessKey: env.S3_SECRET_ACCESS_KEY },
@@ -57,7 +59,7 @@ export class S3ObjectStorage implements ObjectStorage {
       Body: input.bytes,
       ContentType: input.contentType,
       Metadata: input.metadata,
-      ServerSideEncryption: "AES256",
+      ...(this.supabaseEndpoint ? {} : { ServerSideEncryption: "AES256" as const }),
     }));
     return { key: input.key, etag: response.ETag };
   }

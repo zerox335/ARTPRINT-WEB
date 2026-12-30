@@ -1,8 +1,7 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
-import { Eye, Plus, Save, Sparkles, Trash2 } from "lucide-react";
+import { Eye, Save, Sparkles, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { AdminImageUploader, type AdminUploadedAsset } from "@/src/modules/admin/ui/admin-image-uploader";
@@ -17,6 +16,11 @@ const viewLabels: Record<MockupView, string> = { FRONT: "Frente", BACK: "Posteri
 
 function makeMockup(index: number): MockupDraft {
   return { id: crypto.randomUUID(), name: index ? `Vista ${index + 1}` : "Frente", view: index ? "BACK" : "FRONT", area: { name: "Área principal", x: 30, y: 20, width: 40, height: 55, realWidthCm: 20, realHeightCm: 28, allowOverflow: false, shape: "RECTANGLE", exclusions: [] } };
+}
+
+function categoryMatchesType(name: string, type: string) {
+  const normalized = slugify(name);
+  return type==="CASE" ? /carcasa|celular|case|funda/.test(normalized) : type==="TEXTILE" ? /textil|camiseta|ropa/.test(normalized) : type==="DRINKWARE" ? /mug|termo|vaso|taza|caramanola/.test(normalized) : type==="ACCESSORY" ? /accesorio|llavero|lapicero/.test(normalized) : false;
 }
 
 function slugify(value: string) {
@@ -46,40 +50,43 @@ export function CatalogProductBuilder({ categories }: { categories: Array<{ id: 
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
   const [slugEdited, setSlugEdited] = useState(false);
-  const [productType, setProductType] = useState("TEXTILE");
+  const [productType, setProductType] = useState("");
   const [customizable, setCustomizable] = useState(true);
   const [gallery, setGallery] = useState<AdminUploadedAsset[]>([]);
   const [mockups, setMockups] = useState<MockupDraft[]>([makeMockup(0)]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [createdSlug, setCreatedSlug] = useState("");
+  const [categoryId, setCategoryId] = useState("");
+  const [readyMade, setReadyMade] = useState(false);
 
   function updateMockup(id: string, update: (mockup: MockupDraft) => MockupDraft) {
     setMockups((current) => current.map((mockup) => mockup.id === id ? update(mockup) : mockup));
   }
 
   function addToGallery(asset: AdminUploadedAsset) {
-    setGallery((current) => current.some((item) => item.id === asset.id) ? current : [...current, asset]);
+    setGallery([asset]);
   }
 
   function reset() {
-    setName(""); setSlug(""); setSlugEdited(false); setProductType("TEXTILE"); setCustomizable(true); setGallery([]); setMockups([makeMockup(0)]); setMessage(""); setCreatedSlug("");
+    setCategoryId(""); setReadyMade(false); setName(""); setSlug(""); setSlugEdited(false); setProductType(""); setCustomizable(true); setGallery([]); setMockups([makeMockup(0)]); setMessage(""); setCreatedSlug("");
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true); setMessage(""); setCreatedSlug("");
     try {
-      if (!gallery.length) throw new Error("Sube al menos una imagen o mockup del producto");
+      if (!gallery.length) throw new Error("Sube la foto de referencia del producto");
       if (customizable && mockups.some((mockup) => !mockup.asset)) throw new Error("Cada vista personalizable necesita su imagen de mockup");
       const form = new FormData(event.currentTarget);
+      if (!productType) throw new Error("Selecciona el tipo de producto");
       const payload = {
         name,
         slug,
         categoryId: String(form.get("categoryId")),
         productType,
-        shortDescription: String(form.get("shortDescription")),
-        description: String(form.get("description")),
+        shortDescription: optional(form.get("shortDescription")) ?? `${name.trim()} · ArtPrint`,
+        description: optional(form.get("description")) ?? `${name.trim()}. Consulta las opciones disponibles en ArtPrint.`,
         basePrice: number(form.get("basePrice")),
         costPrice: optional(form.get("costPrice")) ? number(form.get("costPrice")) : undefined,
         status: String(form.get("status")),
@@ -96,10 +103,10 @@ export function CatalogProductBuilder({ categories }: { categories: Array<{ id: 
         designTheme: optional(form.get("designTheme")),
         designTags: list(form.get("designTags")),
         variant: {
-          sku: String(form.get("sku")),
-          name: String(form.get("variantName")),
+          sku: optional(form.get("sku")) ?? `AP-${slug.slice(0, 57).toUpperCase()}`,
+          name: optional(form.get("variantName")) ?? "Estándar",
           color: optional(form.get("color")),
-          colorHex: optional(form.get("colorHex")),
+          colorHex: optional(form.get("color")) ? optional(form.get("colorHex")) : undefined,
           size: optional(form.get("size")),
           material: optional(form.get("material")),
           technique: optional(form.get("variantTechnique")),
@@ -143,67 +150,70 @@ export function CatalogProductBuilder({ categories }: { categories: Array<{ id: 
 
   return (
     <form className="catalog-builder" onSubmit={submit}>
+      <section className="builder-section"><h2>Nuevo producto</h2><div className="form-grid">          <label>Tipo de producto<select required value={productType} onChange={(event) => {const type=event.target.value;setProductType(type);setCategoryId(categories.find(category=>categoryMatchesType(category.name,type))?.id??"");setMockups(current=>current.map((item,index)=>index===0?{...item,name:type==="CASE"?"Posterior":type==="DRINKWARE"?"Envolvente":"Frente",view:type==="CASE"?"BACK":type==="DRINKWARE"?"WRAP":"FRONT"}:item));}}><option value="">Selecciona qué vas a vender</option><option value="TEXTILE">Camiseta o textil</option><option value="CASE">Carcasa de celular</option><option value="DRINKWARE">Mug, vaso o termo</option><option value="ACCESSORY">Accesorio</option><option value="OTHER">Otro producto</option></select></label></div></section>
+      {productType && <>
       <section className="builder-section">
         <div className="builder-section-title"><span>01</span><div><h2>Información comercial</h2><p>Lo que verá el cliente en el catálogo y en la ficha.</p></div></div>
         <div className="form-grid">
-          <label>Nombre del producto<input required minLength={3} value={name} onChange={(event) => { const nextName = event.target.value; setName(nextName); if (!slugEdited) setSlug(slugify(nextName)); }} placeholder="Carcasa Samsung Galaxy A55" /></label>
-          <label>URL / slug<input required pattern="[a-z0-9]+(-[a-z0-9]+)*" value={slug} onChange={(event) => { setSlugEdited(true); setSlug(slugify(event.target.value)); }} placeholder="carcasa-samsung-galaxy-a55" /></label>
-          <label>Tipo de producto<select value={productType} onChange={(event) => {const type=event.target.value;setProductType(type);if(type==="CASE")setMockups(current=>current.length===1?[{...current[0]!,name:"Posterior",view:"BACK"}]:current);}}><option value="TEXTILE">Camiseta o textil</option><option value="CASE">Carcasa de celular</option><option value="DRINKWARE">Mug, vaso o termo</option><option value="ACCESSORY">Accesorio</option><option value="OTHER">Otro producto</option></select></label>
-          <label>Categoría<select name="categoryId" required>{categories.map((category) => <option value={category.id} key={category.id}>{category.name}</option>)}</select></label>
+          <label>Nombre del producto<input required minLength={3} value={name} onChange={(event) => { const nextName = event.target.value; setName(nextName); if (!slugEdited) setSlug(slugify(nextName)); }} placeholder={productType==="CASE"?"Carcasa Samsung Galaxy A55":productType==="DRINKWARE"?"Mug blanco 11 oz":productType==="TEXTILE"?"Camiseta blanca":"Nombre del producto"} /></label>
+
+
+          <label>Categoría<select name="categoryId" required value={categoryId} onChange={event=>setCategoryId(event.target.value)}><option value="">Selecciona categoría</option>{categories.map((category) => <option value={category.id} key={category.id}>{category.name}</option>)}</select></label>
           <label>Precio de venta (COP)<input name="basePrice" required type="number" min="1000" step="1" /></label>
           <label>Costo interno (COP)<input name="costPrice" type="number" min="0" step="1" /></label>
-          <label>Estado<select name="status" defaultValue="ACTIVE"><option value="ACTIVE">Publicado</option><option value="DRAFT">Borrador privado</option></select></label>
+          <label>Estado<select name="status" defaultValue="DRAFT"><option value="ACTIVE">Publicado</option><option value="DRAFT">Borrador privado</option></select></label>
+        </div><details className="catalog-extra"><summary>Más información (opcional)</summary><div className="form-grid">
+          <label>URL / slug<input required pattern="[a-z0-9]+(-[a-z0-9]+)*" value={slug} onChange={(event) => { setSlugEdited(true); setSlug(slugify(event.target.value)); }} placeholder="carcasa-samsung-galaxy-a55" /></label>
           <label>Tiempo de entrega<input name="leadTime" required defaultValue="3–6 días hábiles" /></label>
-          <label className="full-field">Descripción corta<input name="shortDescription" required minLength={10} maxLength={220} placeholder="Resumen comercial para tarjetas y buscadores" /></label>
-          <label className="full-field">Descripción completa<textarea name="description" required minLength={20} rows={4} placeholder="Materiales, acabados, usos y recomendaciones…" /></label>
+          <label className="full-field">Descripción corta<input name="shortDescription" maxLength={220} placeholder="Resumen comercial para tarjetas y buscadores" /></label>
+          <label className="full-field">Descripción completa<textarea name="description" rows={4} placeholder="Materiales, acabados, usos y recomendaciones…" /></label>
           <label>Técnicas disponibles<input name="techniques" required defaultValue="Sublimación" placeholder="DTF, Sublimación, UV" /></label>
           <label>Insignia opcional<input name="badge" placeholder="Nuevo, Más vendido…" /></label>
           <label className="full-field">Características destacadas<textarea name="highlights" rows={2} placeholder="Una característica por línea o separadas por coma" /></label>
-          <label>Tema del diseño listo<input name="designTheme" placeholder="Anime, cumpleaños, parejas…" /></label>
-          <label>Etiquetas del diseño<input name="designTags" placeholder="anime, dragón, juvenil" /></label>
+
           <label className="check-field"><input name="featured" type="checkbox" /> Destacar en la tienda</label>
-          <label className="check-field"><input name="readyMade" type="checkbox" /> Mostrar en Diseños listos</label>
+          <label className="check-field"><input name="readyMade" type="checkbox" checked={readyMade} onChange={e=>setReadyMade(e.target.checked)} /> Mostrar en Diseños listos</label>
+          {readyMade && <><label>Tema<input required name="designTheme" /></label><label>Etiquetas<input name="designTags" /></label></>}
+        </div></details><div className="form-grid">
           <label className="check-field"><input type="checkbox" checked={customizable} onChange={(event) => setCustomizable(event.target.checked)} /> Permitir personalización</label>
         </div>
       </section>
 
       <section className="builder-section">
-        <div className="builder-section-title"><span>02</span><div><h2>Referencia y variante inicial</h2><p>Sirve para camisas, tallas, colores, capacidades o modelos de celular.</p></div></div>
+        <div className="builder-section-title"><span>02</span><div><h2>Características e inventario</h2><p>Solo los datos correspondientes al producto seleccionado.</p></div></div>
         <div className="form-grid">
-          <label>Marca<input name="brand" required={productType === "CASE"} placeholder="Samsung, Apple, ArtPrint…" /></label>
+          {productType === "CASE" && <><label>Marca<input name="brand" required={productType === "CASE"} placeholder="Samsung, Apple, ArtPrint…" /></label>
           <label>Serie<input name="series" placeholder="Galaxy A, iPhone 15, Camiseta Premium…" /></label>
-          <label>Modelo o referencia<input name="deviceModel" required={productType === "CASE"} placeholder="Galaxy A55, 11 oz, Unisex…" /></label>
-          <label>SKU<input name="sku" required pattern="[A-Za-z0-9_-]+" placeholder="AP-CASE-SA55" /></label>
-          <label>Nombre de la variante<input name="variantName" required defaultValue="Estándar" /></label>
+          <label>Modelo o referencia<input name="deviceModel" required={productType === "CASE"} placeholder="Galaxy A55, iPhone 15…" /></label><label>Tipo de carcasa<input required name="variantName" placeholder="TPU, rígida, 2D…" /></label></>}
+
           <label>Material<input name="material" placeholder="TPU, algodón, cerámica…" /></label>
           <label>Color<input name="color" placeholder="Blanco" /></label>
-          <label>Color visual<input name="colorHex" type="color" defaultValue="#ffffff" /></label>
-          <label>Talla / capacidad<input name="size" placeholder="M, 600 ml, Galaxy A55…" /></label>
-          <label>Técnica principal<input name="variantTechnique" defaultValue="Sublimación" /></label>
-          <label>Ajuste de precio<input name="priceModifier" type="number" defaultValue="0" step="1" /></label>
+
+          {productType !== "CASE" && <label>{productType === "TEXTILE" ? "Talla" : productType === "DRINKWARE" ? "Capacidad" : "Tamaño o medida (opcional)"}<input name="size" placeholder={productType === "TEXTILE" ? "M" : productType === "DRINKWARE" ? "11 oz" : "20 × 30 cm"}/></label>}
+
           <label>Unidades disponibles<input name="quantity" type="number" defaultValue="0" min="0" step="1" /></label>
-          <label className="check-field full-field"><input name="trackInventory" type="checkbox" /> Controlar inventario para esta variante</label>
-        </div>
+          <label className="check-field full-field"><input name="trackInventory" type="checkbox" defaultChecked /> Controlar inventario</label>
+        </div><details className="catalog-extra"><summary>Identificación y precio de variante</summary><div className="form-grid"><label>SKU (automático si lo dejas vacío)<input name="sku" pattern="[A-Za-z0-9_-]+" maxLength={60}/></label>{productType !== "CASE" && <label>Nombre de variante<input name="variantName" defaultValue="Estándar"/></label>}<label>Color visual<input name="colorHex" type="color" defaultValue="#ffffff"/></label><label>Técnica<input name="variantTechnique" defaultValue="Sublimación"/></label><label>Ajuste de precio<input name="priceModifier" type="number" defaultValue="0"/></label></div></details>
       </section>
 
       <section className="builder-section">
-        <div className="builder-section-title"><span>03</span><div><h2>Fotografías y galería</h2><p>La primera imagen será la portada. Los mockups cargados también se agregan automáticamente.</p></div></div>
-        <AdminImageUploader label="Agregar fotografía" hint="PNG o JPG, máximo 12 MB y 12000 × 12000 px." onUploaded={addToGallery} />
-        {gallery.length > 0 && <div className="admin-gallery-list">{gallery.map((asset, index) => <div key={asset.id}><Image unoptimized src={asset.url} alt={asset.name} width={asset.width} height={asset.height} /><span>{index === 0 ? "Portada" : `Galería ${index + 1}`}</span><button type="button" onClick={() => setGallery((current) => current.filter((item) => item.id !== asset.id))} aria-label={`Quitar ${asset.name}`}><Trash2 size={15} /></button></div>)}</div>}
+        <div className="builder-section-title"><span>03</span><div><h2>1. Foto de referencia</h2><p>La imagen que verá el cliente en el catálogo.</p></div></div>
+        <AdminImageUploader label="Foto de referencia" hint="PNG, JPG o WEBP. Se optimiza automáticamente." value={gallery[0]} onUploaded={addToGallery} onRemove={()=>setGallery([])} />
+
       </section>
 
       {customizable && <section className="builder-section">
-        <div className="builder-section-title"><span>04</span><div><h2>Área editable y cámara protegida</h2><p>Ajusta la zona completa de impresión y protege la cámara o el asa cuando sea necesario.</p></div></div>
+        <div className="builder-section-title"><span>04</span><div><h2>2. Mockup personalizable</h2><p>Ajusta la zona completa de impresión y protege la cámara o el asa cuando sea necesario.</p></div></div>
         <div className="admin-mockup-list">
           {mockups.map((mockup, index) => <article className="admin-mockup-editor" key={mockup.id}>
             <div className="admin-mockup-head"><div><span>Vista {index + 1}</span><h3>{mockup.name}</h3></div>{mockups.length > 1 && <button type="button" onClick={() => setMockups((current) => current.filter((item) => item.id !== mockup.id))}><Trash2 size={16} /> Quitar vista</button>}</div>
             <div className="admin-mockup-grid">
               <div>
-                <AdminImageUploader label="Imagen base del mockup" hint="Usa el producto vacío, visto de frente a la cámara." value={mockup.asset} onUploaded={(asset) => { updateMockup(mockup.id, (current) => ({ ...current, asset })); addToGallery(asset); }} onRemove={() => updateMockup(mockup.id, (current) => ({ ...current, asset: undefined }))} />
+                <AdminImageUploader label="Imagen base del mockup" hint="Usa el producto vacío, visto de frente a la cámara." value={mockup.asset} onUploaded={(asset) => { updateMockup(mockup.id, (current) => ({ ...current, asset })); }} onRemove={() => updateMockup(mockup.id, (current) => ({ ...current, asset: undefined }))} />
                 {mockup.asset && <VisualAreaCalibrator src={mockup.asset.url} alt={`Previsualización de ${mockup.name}`} width={mockup.asset.width} height={mockup.asset.height} area={mockup.area} onAreaChange={next=>updateMockup(mockup.id,current=>({...current,area:{...current.area,...next}}))} exclusions={mockup.area.exclusions} onExclusionsChange={exclusions=>updateMockup(mockup.id,current=>({...current,area:{...current.area,exclusions}}))} />}
               </div>
               <div className="admin-area-controls">
-                {(productType!=="CASE"||mockups.length>1)&&<div className="form-grid"><label>Nombre de vista<input value={mockup.name} onChange={(event) => updateMockup(mockup.id, (current) => ({ ...current, name: event.target.value }))} /></label><label>Orientación<select value={mockup.view} onChange={(event) => updateMockup(mockup.id, (current) => ({ ...current, view: event.target.value as MockupView, name: current.name || viewLabels[event.target.value as MockupView] }))}>{Object.entries(viewLabels).map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select></label></div>}
+                {(productType!=="CASE"||mockups.length>1)&&<details className="catalog-extra"><summary>Orientación de la vista</summary><div className="form-grid"><label>Nombre de vista<input value={mockup.name} onChange={(event) => updateMockup(mockup.id, (current) => ({ ...current, name: event.target.value }))} /></label><label>Orientación<select value={mockup.view} onChange={(event) => updateMockup(mockup.id, (current) => ({ ...current, view: event.target.value as MockupView, name: current.name || viewLabels[event.target.value as MockupView] }))}>{Object.entries(viewLabels).map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select></label></div></details>}
                 <p className="admin-control-label">Tamaño real de impresión</p>
                 <div className="admin-coordinate-grid"><AreaNumber label="Ancho real" value={mockup.area.realWidthCm} suffix="cm" min={.1} max={300} onChange={value=>updateMockup(mockup.id,current=>({...current,area:{...current.area,realWidthCm:value}}))}/><AreaNumber label="Alto real" value={mockup.area.realHeightCm} suffix="cm" min={.1} max={300} onChange={value=>updateMockup(mockup.id,current=>({...current,area:{...current.area,realHeightCm:value}}))}/></div>
 
@@ -211,10 +221,11 @@ export function CatalogProductBuilder({ categories }: { categories: Array<{ id: 
             </div>
           </article>)}
         </div>
-        {productType!=="CASE"&&<button className="button button-secondary" type="button" onClick={() => setMockups((current) => [...current, makeMockup(current.length)])}><Plus size={17} /> Agregar otra vista</button>}
+        
       </section>}
 
       <div className="builder-submit"><div>{message && <p className={createdSlug ? "admin-success" : "inline-alert"} aria-live="polite">{message}</p>}{createdSlug && <Link href={`/productos/${createdSlug}`} target="_blank"><Eye size={16} /> Ver producto publicado</Link>}</div><div>{createdSlug && <button className="button button-secondary" type="button" onClick={reset}>Crear otro</button>}<button className="button button-gradient" disabled={busy}><Save size={17} /> {busy ? "Guardando catálogo…" : "Guardar producto completo"}</button></div></div>
+      </>}
       <p className="builder-security"><Sparkles size={16} /> Las imágenes se validan por contenido, dimensiones y tamaño. El precio y la publicación se verifican nuevamente en el servidor.</p>
     </form>
   );

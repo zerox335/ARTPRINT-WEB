@@ -26,7 +26,7 @@ export default async function ConfigureProductPage({ params }: { params: Promise
   const exclusionsByArea = record(metadata.printExclusions);
   const shapesByArea = record(metadata.printAreaShapes);
   const activeIds=Array.isArray(metadata.activePrintAreaIds)?new Set(strings(metadata.activePrintAreaIds)):null;
-  const productType = ["TEXTILE", "CASE", "DRINKWARE", "ACCESSORY", "OTHER"].includes(String(metadata.productType)) ? String(metadata.productType) as AdminProductEditorData["productType"] : "OTHER";
+  const productType = ["TEXTILE", "CASE", "DRINKWARE", "ACCESSORY", "OTHER"].includes(String(metadata.productType)) ? String(metadata.productType) as AdminProductEditorData["productType"] : typeof metadata.deviceModel === "string" || /carcasa|celular/i.test(product.name) ? "CASE" : /camiseta|textil/i.test(product.name) ? "TEXTILE" : /mug|termo|vaso|taza|caramañola/i.test(product.name) ? "DRINKWARE" : "OTHER";
   const initial: AdminProductEditorData = {
     id: product.id, name: product.name, slug: product.slug, categoryId: product.categoryId, productType, shortDescription: product.shortDescription, description: product.description, basePrice: product.basePrice, costPrice: product.costPrice ?? undefined, status: product.status, featured: product.featured, customizable: product.customizable,
     brand: typeof metadata.brand === "string" ? metadata.brand : undefined, series: typeof metadata.series === "string" ? metadata.series : undefined, deviceModel: typeof metadata.deviceModel === "string" ? metadata.deviceModel : undefined, badge: typeof metadata.badge === "string" ? metadata.badge : undefined,
