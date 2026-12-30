@@ -198,7 +198,7 @@ export function CatalogProductBuilder({ categories }: { categories: Array<{ id: 
 
       <section className="builder-section">
         <div className="builder-section-title"><span>03</span><div><h2>1. Foto de referencia</h2><p>La imagen que verá el cliente en el catálogo.</p></div></div>
-        <AdminImageUploader label="Foto de referencia" hint="PNG, JPG o WEBP. Se optimiza automáticamente." value={gallery[0]} onUploaded={addToGallery} onRemove={()=>setGallery([])} />
+        <AdminImageUploader label="Foto de referencia" hint="Selecciona tu imagen; se convertirá y optimizará automáticamente." value={gallery[0]} onUploaded={addToGallery} onRemove={()=>setGallery([])} />
 
       </section>
 

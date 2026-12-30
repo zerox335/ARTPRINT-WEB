@@ -2,7 +2,7 @@ import { readMaskGeometry } from "@/src/modules/catalog/domain/print-mask";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Eye } from "lucide-react";
 import { prisma } from "@/src/infrastructure/database/prisma";
 import { CatalogProductEditor, type AdminProductEditorData } from "@/src/modules/admin/ui/catalog-product-editor";
 import { currentUser } from "@/src/modules/identity/infrastructure/session";
@@ -42,5 +42,5 @@ export default async function ConfigureProductPage({ params }: { params: Promise
       return { key: mockup.id, id: mockup.id, name: mockup.name, view: mockup.view, imageUrl: mockup.imageUrl, widthPx: mockup.widthPx, heightPx: mockup.heightPx, areas, selectedAreaKey: areas[0]?.key ?? "" };
     }),
   };
-  return <section className="container admin-page"><Link className="back-link" href="/admin/productos"><ArrowLeft size={16} /> Volver a productos</Link><div className="admin-top"><div><p className="eyebrow">Editor universal</p><h1>{product.name}</h1><p>Edita catálogo, variantes, inventario, fotografías, vistas y formas de personalización.</p></div></div><CatalogProductEditor key={product.updatedAt.toISOString()} initial={initial} categories={categories} /></section>;
+  return <section className="container admin-page"><Link className="back-link" href="/admin/productos"><ArrowLeft size={16} /> Volver a productos</Link><div className="admin-top"><div><p className="eyebrow">Editor universal</p><h1>{product.name}</h1><p>Edita catálogo, variantes, inventario, fotografías, vistas y formas de personalización.</p></div>{product.status === "ACTIVE" && <Link className="button button-secondary" href={`/productos/${product.slug}`}><Eye size={17} /> Ver en la tienda</Link>}</div><CatalogProductEditor key={product.updatedAt.toISOString()} initial={initial} categories={categories} /></section>;
 }

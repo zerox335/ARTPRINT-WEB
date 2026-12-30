@@ -1,3 +1,4 @@
+import { currentUser } from "@/src/modules/identity/infrastructure/session";
 import { getStoreSettings } from "@/src/modules/settings/infrastructure/store-settings";
 import { whatsappContactUrl } from "@/src/modules/whatsapp/domain/contact";
 import Image from "next/image";
@@ -25,7 +26,7 @@ import { catalogRepository } from "@/src/modules/catalog/infrastructure/catalog-
 export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
-  const [products, categories] = await Promise.all([catalogRepository.listProducts(), catalogRepository.listCategories()]);
+  const [products, categories, user] = await Promise.all([catalogRepository.listProducts(), catalogRepository.listCategories(), currentUser()]);
   const featured = products.filter((product) => product.featured).slice(0, 3);
   const structuredData = {
     "@context": "https://schema.org",
@@ -68,7 +69,7 @@ export default async function HomePage() {
 
       <section className="home-section container">
         <div className="section-head"><div><p className="eyebrow">Los más elegidos</p><h2 className="section-title">Empieza con uno de estos favoritos</h2></div><p>Escoge el producto que más te guste. Puedes personalizarlo tú mismo o contarnos qué necesitas.</p></div>
-        <div className="product-grid">{featured.map((product) => <ProductCard key={product.id} product={product} />)}</div>
+        <div className="product-grid">{featured.map((product) => <ProductCard key={product.id} product={product} canEdit={user?.role === "ADMIN"} />)}</div>
         <div className="section-action"><Link className="button button-secondary" href="/catalogo">Ver todos los productos <ArrowRight size={17} /></Link></div>
       </section>
 

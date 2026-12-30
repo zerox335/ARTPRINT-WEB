@@ -1013,3 +1013,15 @@ img { max-width: 100%; height: auto; }
 .admin-catalog-search select { min-width: 155px; max-width: 100%; padding: 10px; border: 1px solid var(--line); border-radius: 10px; }
 #nuevo-producto { scroll-margin-top: 100px; }
 .admin-uploaded-image > .admin-upload-actions { gap: 6px; align-items: center; }
+
+/* Direct catalog management: rendered only for an authenticated administrator. */
+.product-admin-actions, .product-card-body > .product-admin-actions {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 7px; margin-top: 12px;
+}
+.product-admin-actions a {
+  display: inline-flex; align-items: center; gap: 5px; padding: 7px 9px; border: 1px solid var(--line);
+  border-radius: 9px; color: var(--violet); font-size: .73rem; font-weight: 700; background: #fff;
+}
+.product-admin-actions a:hover { border-color: var(--violet); }
+.product-admin-toolbar { padding-top: 12px; }
+#editar-producto, #editar-mockup { scroll-margin-top: 120px; }

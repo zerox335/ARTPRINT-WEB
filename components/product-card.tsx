@@ -4,9 +4,10 @@ import Image from "next/image";
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import type { ProductView } from "@/src/modules/catalog/domain/catalog";
+import { ProductAdminActions } from "@/components/product-admin-actions";
 import { formatMoney } from "@/src/shared/money";
 
-export async function ProductCard({ product }: { product: ProductView }) {
+export async function ProductCard({ product, canEdit = false }: { product: ProductView; canEdit?: boolean }) {
   const settings = await getStoreSettings();
   return (
     <article className="product-card">
@@ -19,6 +20,7 @@ export async function ProductCard({ product }: { product: ProductView }) {
         <span>{product.readyMade && product.designTheme ? product.designTheme : product.categoryName}</span>
         <Link href={`/productos/${product.slug}`}><h3>{product.name}</h3></Link>
         <div><strong>Desde {formatMoney(minimumCatalogPrice(product, settings.techniqueModifiers))}</strong><small>{product.readyMade ? "Diseño listo" : "Personalizable"}</small></div>
+        <ProductAdminActions canEdit={canEdit} productId={product.id} productName={product.name} />
       </div>
     </article>
   );

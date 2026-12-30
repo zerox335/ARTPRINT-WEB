@@ -25,6 +25,7 @@ export function AdminImageUploader({ label, hint, value, onUploaded, onRemove }:
     setError("");
     try {
       const form = new FormData();
+      form.set("purpose", "catalog");
       form.set("file", await prepareCatalogImage(file));
       const response = await fetch("/api/uploads", { method: "POST", body: form });
       if (response.status === 413) throw new Error("Imagen demasiado pesada para el servidor. Intenta otra imagen.");
@@ -42,8 +43,8 @@ export function AdminImageUploader({ label, hint, value, onUploaded, onRemove }:
   return (
     <div className="admin-uploader">
       <div className="admin-uploader-heading"><strong>{label}</strong><small>{hint}</small></div>
-      {value ? <div className="admin-uploaded-image"><Image unoptimized src={value.url} alt={`Vista previa de ${value.name}`} width={value.width} height={value.height} /><div><strong>{value.name}</strong><small>{value.width} × {value.height} px</small></div><div className="admin-upload-actions"><button type="button" disabled={uploading} onClick={() => inputRef.current?.click()} aria-label="Reemplazar imagen" title="Reemplazar imagen">{uploading ? <LoaderCircle className="spin-icon" size={17}/> : <ImagePlus size={17}/>}</button>{onRemove && <button type="button" disabled={uploading} onClick={onRemove} aria-label={`Quitar ${value.name}`} title="Quitar imagen"><Trash2 size={17} /></button>}</div></div> : <button className="admin-upload-trigger" type="button" onClick={() => inputRef.current?.click()} disabled={uploading}>{uploading ? <LoaderCircle className="spin-icon" size={20} /> : <ImagePlus size={20} />}<span>{uploading ? "Preparando y subiendo…" : "Seleccionar PNG, JPG o WEBP"}</span></button>}
-      <input ref={inputRef} className="sr-only" type="file" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp" onChange={(event) => void upload(event.target.files?.[0])} />
+      {value ? <div className="admin-uploaded-image"><Image unoptimized src={value.url} alt={`Vista previa de ${value.name}`} width={value.width} height={value.height} /><div><strong>{value.name}</strong><small>{value.width} × {value.height} px</small></div><div className="admin-upload-actions"><button type="button" disabled={uploading} onClick={() => inputRef.current?.click()} aria-label="Reemplazar imagen" title="Reemplazar imagen">{uploading ? <LoaderCircle className="spin-icon" size={17}/> : <ImagePlus size={17}/>}</button>{onRemove && <button type="button" disabled={uploading} onClick={onRemove} aria-label={`Quitar ${value.name}`} title="Quitar imagen"><Trash2 size={17} /></button>}</div></div> : <button className="admin-upload-trigger" type="button" onClick={() => inputRef.current?.click()} disabled={uploading}>{uploading ? <LoaderCircle className="spin-icon" size={20} /> : <ImagePlus size={20} />}<span>{uploading ? "Preparando y subiendo…" : "Seleccionar imagen"}</span></button>}
+      <input ref={inputRef} className="sr-only" type="file" accept="image/*,.png,.jpg,.jpeg,.webp,.gif,.bmp,.avif,.tif,.tiff,.heic,.heif,.ico,.svg" onChange={(event) => void upload(event.target.files?.[0])} />
       {error && <p className="inline-alert" role="alert">{error}</p>}
     </div>
   );
