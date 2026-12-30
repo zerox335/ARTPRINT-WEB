@@ -25,6 +25,7 @@ export default async function ConfigureProductPage({ params }: { params: Promise
   const metadata = record(product.metadata);
   const exclusionsByArea = record(metadata.printExclusions);
   const shapesByArea = record(metadata.printAreaShapes);
+  const activeIds=Array.isArray(metadata.activePrintAreaIds)?new Set(strings(metadata.activePrintAreaIds)):null;
   const productType = ["TEXTILE", "CASE", "DRINKWARE", "ACCESSORY", "OTHER"].includes(String(metadata.productType)) ? String(metadata.productType) as AdminProductEditorData["productType"] : "OTHER";
   const initial: AdminProductEditorData = {
     id: product.id, name: product.name, slug: product.slug, categoryId: product.categoryId, productType, shortDescription: product.shortDescription, description: product.description, basePrice: product.basePrice, costPrice: product.costPrice ?? undefined, status: product.status, featured: product.featured, customizable: product.customizable,
@@ -32,8 +33,8 @@ export default async function ConfigureProductPage({ params }: { params: Promise
     leadTime: typeof metadata.leadTime === "string" ? metadata.leadTime : "3–6 días hábiles", techniques: strings(metadata.techniques).length ? strings(metadata.techniques) : ["Sublimación"], highlights: strings(metadata.highlights), readyMade: metadata.readyMade === true, designTheme: typeof metadata.designTheme === "string" ? metadata.designTheme : undefined, designTags: strings(metadata.designTags),
     gallery: product.images.map((image) => ({ key: image.id, url: image.url, name: image.alt, width: 1024, height: 1024 })),
     variants: product.variants.map((variant) => ({ key: variant.id, id: variant.id, sku: variant.sku, name: variant.name, color: variant.color ?? undefined, colorHex: variant.colorHex ?? undefined, size: variant.size ?? undefined, material: variant.material ?? undefined, technique: variant.technique ?? undefined, priceModifier: variant.priceModifier, active: variant.active, trackInventory: variant.inventory?.tracked ?? false, quantity: variant.inventory?.quantity ?? 0, reserved: variant.inventory?.reserved ?? 0, inventoryVersion: variant.inventory?.updatedAt.toISOString() })),
-    mockups: product.mockups.map((mockup) => {
-      const areas = mockup.printAreas.map((area) => {
+    mockups: product.mockups.filter(mockup=>mockup.printAreas.some(area=>!activeIds||activeIds.has(area.id))).map((mockup) => {
+      const areas = mockup.printAreas.filter(area=>!activeIds||activeIds.has(area.id)).sort((a,b)=>b.width*b.height-a.width*a.height||a.id.localeCompare(b.id)).map((area) => {
         const rawExclusions = Array.isArray(exclusionsByArea[area.id]) ? exclusionsByArea[area.id] as unknown[] : [];
         const exclusions = rawExclusions.flatMap((raw) => { const item = record(raw); return typeof item.name === "string" && typeof item.x === "number" && typeof item.y === "number" && typeof item.width === "number" && typeof item.height === "number" ? [{ key: typeof item.id === "string" ? item.id : `${area.id}-exclusion`, id: typeof item.id === "string" ? item.id : undefined, name: item.name, x: item.x, y: item.y, width: item.width, height: item.height, ...readMaskGeometry(item) }] : []; });
         return { key: area.id, id: area.id, name: area.name, x: area.x, y: area.y, width: area.width, height: area.height, realWidthCm: area.realWidthCm, realHeightCm: area.realHeightCm, allowOverflow: area.allowOverflow, ...readMaskGeometry(shapesByArea[area.id]), exclusions };

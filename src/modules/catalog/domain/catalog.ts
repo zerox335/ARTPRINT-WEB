@@ -44,6 +44,7 @@ export type PrintAreaView = MaskGeometry & {
   realHeightCm: number;
   allowOverflow?: boolean;
   mirrorMockup?: boolean;
+  mockupId?: string;
   mockupImageUrl?: string;
   mockupWidthPx?: number;
   mockupHeightPx?: number;

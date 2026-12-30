@@ -976,3 +976,28 @@ img { max-width: 100%; height: auto; }
 .mask-detect-actions { display:flex; flex-wrap:wrap; gap:8px; margin:10px 0; }
 .mask-file-label { position:relative; overflow:hidden; cursor:pointer; }
 .mask-file-label input { position:absolute; inset:0; opacity:0; cursor:pointer; width:100%; }
+
+/* Only two editing modes: printable surface and protected cutout. */
+.mask-mode-tabs { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:12px 0; }
+.mask-mode-tabs button { display:flex; align-items:center; justify-content:center; gap:6px; min-height:44px; padding:8px; border:1px solid var(--line); border-radius:10px; color:var(--ink); background:#fff; font-size:.76rem; font-weight:700; }
+.mask-mode-tabs button.active { color:#fff; background:var(--violet); border-color:var(--violet); }
+.mask-mode-tabs button.active.protected { background:#c74568; border-color:#c74568; }
+.mask-simple-controls { display:flex; align-items:end; gap:8px; flex-wrap:wrap; margin-bottom:8px; }
+.mask-simple-controls label { flex:1; min-width:130px; display:grid; gap:4px; font-size:.7rem; font-weight:700; }
+.mask-simple-controls select, .legacy-mask-choice select { min-height:42px; padding:8px 10px; border:1px solid var(--line); border-radius:9px; background:white; color:var(--ink); }
+.mask-short-help { color:var(--ink-soft); font-size:.7rem; line-height:1.5; margin:8px 0; }
+.mask-remove-protection { color:#b4234b; display:flex; align-items:center; gap:4px; font-size:.7rem; font-weight:700; padding:6px 0; }
+.mask-outline.mask-inactive { pointer-events:none; }
+.drawing-mask { cursor:crosshair; }
+.drawing-mask .mask-outline { opacity:.35; pointer-events:none; }
+.mask-drawing-overlay { position:absolute; inset:0; width:100%; height:100%; z-index:10; color:var(--violet); pointer-events:none; }
+.mask-drawing-overlay.protected { color:#ff5674; }
+.legacy-mask-choice { display:grid; gap:6px; margin:12px 0; font-size:.75rem; }
+.legacy-mask-choice small { color:var(--ink-soft); font-weight:400; }
+.simple-design-editor { display:grid; gap:12px; }
+.simple-upload-button { position:relative; width:100%; max-width:460px; justify-self:center; display:flex; align-items:center; justify-content:center; gap:8px; min-height:48px; overflow:hidden; cursor:pointer; }
+.simple-upload-button input { position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer; }
+.simple-image-controls { width:100%; max-width:460px; justify-self:center; }
+.simple-image-actions { display:flex; justify-content:center; align-items:center; flex-wrap:wrap; gap:8px; }
+.simple-image-actions button { display:inline-flex; align-items:center; gap:5px; border:1px solid var(--line); border-radius:9px; padding:9px 10px; font-size:.72rem; background:white; color:var(--ink); font-weight:700; }
+.simple-image-actions .danger-tool { color:#b4234b; }

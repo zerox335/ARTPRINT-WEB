@@ -1,11 +1,10 @@
 "use client";
 
 import Image from "next/image";
-import { Move, Scaling, ScanLine } from "lucide-react";
+import { Move, Pencil, Shield, Check, Undo2, X } from "lucide-react";
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
-import { detectAlphaMask } from "@/src/modules/admin/domain/alpha-mask";
-import { resizeVisualRect, type VisualResizeMode } from "@/src/modules/admin/domain/visual-calibration";
-import { defaultPolygon, maskPath, scaleMask, validPolygon, type MaskPoint, type PrintMask } from "@/src/modules/catalog/domain/print-mask";
+import { maskFromDrawing, resizeVisualRect, type VisualResizeMode } from "@/src/modules/admin/domain/visual-calibration";
+import { defaultPolygon, maskPath, scaleMask, validPolygon, shapeLabels, type MaskShape, type MaskPoint, type PrintMask } from "@/src/modules/catalog/domain/print-mask";
 
 export type VisualExclusion = PrintMask & { key: string; id?: string; name: string };
 type MaskTarget = "area" | string;
@@ -14,31 +13,44 @@ type DragState = { pointerId: number; target: MaskTarget; mode: VisualResizeMode
 export function VisualAreaCalibrator({ src, alt, width, height, area, onAreaChange, exclusions = [], onExclusionsChange }: { src: string; alt: string; width: number; height: number; area: PrintMask; onAreaChange: (value: PrintMask) => void; exclusions?: VisualExclusion[]; onExclusionsChange?: (value: VisualExclusion[]) => void }) {
   const previewRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<DragState | null>(null);
-  const [detection, setDetection] = useState("");
-  const [detecting, setDetecting] = useState(false);
-  const [suggestion,setSuggestion]=useState<ReturnType<typeof detectAlphaMask>>(null);
-  const [selected, setSelected] = useState<MaskTarget>("area");
-  const selectedTarget = selected === "area" || exclusions.some(e => e.key === selected) ? selected : "area";
-  const masks = [{ ...area, key: "area", name: "Área imprimible" }, ...exclusions];
+  const [mode,setMode]=useState<"area"|"protected">("area");
+  const [drawing,setDrawing]=useState<MaskPoint[]|null>(null);
+  const [drawError,setDrawError]=useState("");
+  const protectedMask=exclusions[0];
+  const activeMask=mode==="area"?area:protectedMask;
+  const selectedTarget=mode==="area"?"area":protectedMask?.key;
+  const masks=[{...area,key:"area",name:"Área editable"},...exclusions.map(e=>({...e,name:"Zona protegida"}))];
 
-  async function detect(file?:File) {
-    setDetecting(true);setSuggestion(null);setDetection("Analizando transparencia…");
-    let localUrl:string|undefined;
-    try {
-      if(file&&(file.size>12*1024*1024||!["image/png","image/webp"].includes(file.type)))throw new Error("Usa un PNG o WEBP transparente de máximo 12 MB.");
-      if(file)localUrl=URL.createObjectURL(file);
-      const image=new window.Image();image.crossOrigin="anonymous";
-      await new Promise<void>((resolve,reject)=>{image.onload=()=>resolve();image.onerror=()=>reject(new Error("No pude abrir la imagen."));image.src=localUrl??src;});
-      if(Math.abs((image.naturalWidth/image.naturalHeight)/(width/height)-1)>.025)throw new Error("La plantilla debe tener las mismas proporciones y posición que la imagen base.");
-      const factor=Math.min(1,256/Math.max(image.naturalWidth,image.naturalHeight)),w=Math.max(3,Math.round(image.naturalWidth*factor)),h=Math.max(3,Math.round(image.naturalHeight*factor));
-      const canvas=document.createElement("canvas");canvas.width=w;canvas.height=h;
-      const ctx=canvas.getContext("2d",{willReadFrequently:true});if(!ctx)throw new Error("El navegador no pudo analizar la imagen.");
-      ctx.drawImage(image,0,0,w,h);const data=ctx.getImageData(0,0,w,h).data,alpha=new Uint8Array(w*h);
-      for(let i=0;i<alpha.length;i++)alpha[i]=data[i*4+3]!;
-      const result=detectAlphaMask(w,h,alpha);
-      if(!result)throw new Error("No encontré un contorno transparente sencillo. Usa una plantilla con un área opaca continua y el exterior y huecos transparentes, o dibuja el contorno manualmente.");
-      setSuggestion(result);setDetection(`Contorno sugerido y ${result.exclusions.length} huecos. Revisa antes de guardar; la detección solo interpreta transparencia, no reconoce materiales ni cámaras fotografiadas.`);
-    }catch(error){setDetection(error instanceof Error?error.message:"No se pudo analizar la plantilla.");}finally{if(localUrl)URL.revokeObjectURL(localUrl);setDetecting(false);}
+  function selectMode(next:"area"|"protected"){
+    setMode(next);setDrawing(null);setDrawError("");
+    if(next==="protected"&&!exclusions.length)onExclusionsChange?.([{key:crypto.randomUUID(),name:"Cámara / zona protegida",x:area.x+area.width*.08,y:area.y+area.height*.05,width:area.width*.28,height:area.height*.22,shape:"ROUNDED",radius:20}]);
+  }
+  function chooseShape(shape:MaskShape){
+    if(!activeMask||!selectedTarget)return;
+    if(shape==="POLYGON"){setDrawing([]);setDrawError("");return;}
+    const geometry={...activeMask,shape,points:undefined};
+    if(mode==="protected"&&exclusions.length>1){
+      onExclusionsChange?.([{...geometry,key:protectedMask!.key,name:"Cámara / zona protegida"}]);
+    }else update(selectedTarget,geometry);
+  }
+  function drawPoint(event:PointerEvent<HTMLDivElement>){
+    if(drawing===null||!previewRef.current||event.button!==0)return;
+    event.preventDefault();
+    const rect=previewRef.current.getBoundingClientRect();
+    const point={x:Math.max(0,Math.min(100,(event.clientX-rect.left)/rect.width*100)),y:Math.max(0,Math.min(100,(event.clientY-rect.top)/rect.height*100))};
+    if(drawing.length>=3){
+      const first=drawing[0]!;
+      if(Math.hypot((point.x-first.x)*rect.width/100,(point.y-first.y)*rect.height/100)<7){finishDrawing();return;}
+    }
+    if(drawing.length<64){setDrawing([...drawing,point]);setDrawError("");}
+  }
+  function finishDrawing(){
+    if(drawing===null)return;
+    const geometry=maskFromDrawing(drawing);
+    if(!geometry){setDrawError("Marca al menos 3 puntos formando un contorno sin cruces.");return;}
+    if(mode==="area")onAreaChange(geometry);
+    else onExclusionsChange?.([{...geometry,key:protectedMask?.key??crypto.randomUUID(),id:protectedMask?.id,name:"Cámara / zona protegida"}]);
+    setDrawing(null);setDrawError("");
   }
   function update(target: MaskTarget, next: PrintMask) {
     const { x,y,width,height,shape,radius,points }=next;
@@ -48,7 +60,7 @@ export function VisualAreaCalibrator({ src, alt, width, height, area, onAreaChan
   }
   function startDrag(event: PointerEvent<HTMLElement>, target: MaskTarget, mode: DragState["mode"], rect: PrintMask, vertex?: number) {
     event.preventDefault(); event.stopPropagation();
-    setSelected(target);
+    setMode(target==="area"?"area":"protected");
     dragRef.current = { pointerId: event.pointerId, target, mode, vertex, startX: event.clientX, startY: event.clientY, rect };
     previewRef.current?.setPointerCapture(event.pointerId);
   }
@@ -59,8 +71,12 @@ export function VisualAreaCalibrator({ src, alt, width, height, area, onAreaChan
     if (!bounds.width || !bounds.height) return;
     const dx = (event.clientX-active.startX)/bounds.width*100, dy = (event.clientY-active.startY)/bounds.height*100;
     if (active.mode === "vertex" && active.vertex !== undefined) {
-      const points = (active.rect.points ?? defaultPolygon).map((p,i) => i === active.vertex ? { x: Math.max(0,Math.min(100,p.x+dx/active.rect.width*100)), y: Math.max(0,Math.min(100,p.y+dy/active.rect.height*100)) } : p);
-      if (validPolygon(points)) update(active.target,{ ...active.rect, points });
+      const points=(active.rect.points??defaultPolygon).map((p,i)=>({
+        x:Math.max(0,Math.min(100,active.rect.x+p.x*active.rect.width/100+(i===active.vertex?dx:0))),
+        y:Math.max(0,Math.min(100,active.rect.y+p.y*active.rect.height/100+(i===active.vertex?dy:0))),
+      }));
+      const geometry=maskFromDrawing(points);
+      if(geometry)update(active.target,geometry);
     } else if (active.mode !== "vertex") update(active.target, { ...active.rect, ...resizeVisualRect(active.rect,active.mode,dx,dy) });
   }
   function finishDrag(event: PointerEvent<HTMLDivElement>) {
@@ -96,20 +112,36 @@ export function VisualAreaCalibrator({ src, alt, width, height, area, onAreaChan
     points.splice(index+1,0,midpoint);
     if (validPolygon(points)) update(target,{...rect,points});
   }
-  return <div className="visual-calibrator-shell">
-    <div className="visual-calibrator-help"><Scaling size={17}/><span><strong>Calibrar máscara de recorte</strong>Selecciona una zona, arrástrala o usa sus esquinas. En contorno libre mueve los puntos; pulsa + entre dos puntos para añadir otro. Selecciona un punto y pulsa Supr para quitarlo.</span></div>
-    <div className="mask-detect-actions"><button type="button" className="button button-secondary" disabled={detecting} onClick={()=>void detect()}><ScanLine size={16}/> Detectar transparencia</button><label className="button button-secondary mask-file-label">Importar máscara PNG<input type="file" accept="image/png,image/webp" disabled={detecting} onChange={e=>{const file=e.target.files?.[0];if(file)void detect(file);e.target.value="";}}/></label></div>
-    {detection&&<p className="admin-detection-message" role="status">{detection}</p>}
-    {suggestion&&<div className="mask-detect-actions"><button type="button" className="button button-gradient" onClick={()=>{onAreaChange(suggestion.area);onExclusionsChange?.(suggestion.exclusions.map((hole,i)=>({...hole,key:crypto.randomUUID(),name:`Hueco ${i+1}` })));setSuggestion(null);setSelected("area");setDetection("Máscara aplicada como borrador. Ajusta el contorno y guarda el producto cuando esté correcto.");}}>Aplicar sugerencia (reemplaza zonas)</button><button type="button" className="button button-secondary" onClick={()=>{setSuggestion(null);setDetection("");}}>Descartar</button></div>}
-    <div className="admin-area-tabs mask-choice-tabs">{masks.map(mask=><button type="button" key={mask.key} className={selectedTarget===mask.key?"active":""} onClick={()=>setSelected(mask.key)}>{mask.name}</button>)}</div>
-    <div ref={previewRef} className="admin-mockup-preview case-activation-preview visual-calibrator" style={{ aspectRatio: `${width}/${height}` }} onPointerMove={updateDrag} onPointerUp={finishDrag} onPointerCancel={finishDrag}>
+  return <div className="visual-calibrator-shell simple-mask-editor">
+    <div className="mask-mode-tabs" aria-label="Editar máscara">
+      <button type="button" className={mode==="area"?"active":""} aria-pressed={mode==="area"} disabled={drawing!==null} onClick={()=>selectMode("area")}><Move size={17}/> Área editable</button>
+      <button type="button" className={mode==="protected"?"active protected":""} aria-pressed={mode==="protected"} disabled={drawing!==null} onClick={()=>selectMode("protected")}><Shield size={17}/> {exclusions.length?"Cámara protegida":"Proteger cámara"}</button>
+    </div>
+    {drawing===null ? <>
+      <div className="mask-simple-controls">
+        <label>Forma<select value={activeMask?.shape??"RECTANGLE"} disabled={mode==="protected"&&exclusions.length>1} onChange={e=>chooseShape(e.target.value as MaskShape)}>{Object.entries(shapeLabels).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
+        <button type="button" className="button button-secondary" onClick={()=>{setDrawing([]);setDrawError("");}}><Pencil size={16}/> Dibujar contorno</button>
+      </div>
+      {mode==="protected"&&exclusions.length>0&&<button type="button" className="mask-remove-protection" onClick={()=>{onExclusionsChange?.([]);setMode("area");}}><X size={14}/> Quitar protección</button>}
+      {mode==="protected"&&exclusions.length>1&&<p className="editor-hint">Se conservan los recortes anteriores. Dibuja un nuevo contorno para reemplazarlos por una sola zona.</p>}
+      <p className="mask-short-help">Arrastra la zona y ajusta sus esquinas. Para una forma irregular, pulsa Dibujar contorno.{activeMask?.shape==="POLYGON"?" Puedes mover cada punto o añadir otro con +.":""}</p>
+    </> : <>
+      <p className="mask-short-help">Marca puntos alrededor de la forma. Pulsa el primer punto o Terminar para cerrar.</p>
+      <div className="mask-simple-controls">
+        <button type="button" className="button button-gradient" disabled={drawing.length<3} onClick={finishDrawing}><Check size={16}/> Terminar</button>
+        <button type="button" className="button button-secondary" disabled={!drawing.length} onClick={()=>{setDrawing(drawing.slice(0,-1));setDrawError("");}}><Undo2 size={16}/> Deshacer</button>
+        <button type="button" className="button button-secondary" onClick={()=>{setDrawing(null);setDrawError("");}}>Cancelar</button>
+      </div>
+      {drawError&&<p className="inline-alert" role="alert">{drawError}</p>}
+    </>}
+    <div ref={previewRef} className={`admin-mockup-preview case-activation-preview visual-calibrator${drawing!==null?" drawing-mask":""}`} style={{aspectRatio:`${width}/${height}`}} onPointerMove={updateDrag} onPointerUp={finishDrag} onPointerCancel={finishDrag} onPointerDown={drawPoint}>
       <Image unoptimized src={src} alt={alt} fill sizes="520px" draggable={false}/>
       {masks.map(mask => {
-        const isArea = mask.key==="area", active=selectedTarget===mask.key;
+        const isArea = mask.key==="area", active=drawing===null&&selectedTarget===mask.key&&(isArea||exclusions.length===1);
         const px=scaleMask(mask,width,height), points=mask.points??defaultPolygon;
-        return <div key={mask.key} className={`visual-calibration-rect visual-calibration-${isArea?"area":"exclusion"} mask-outline${active?" mask-selected":""}`}
+        return <div key={mask.key} className={`visual-calibration-rect visual-calibration-${isArea?"area":"exclusion"} mask-outline${active?" mask-selected":" mask-inactive"}`}
           style={{left:`${mask.x}%`,top:`${mask.y}%`,width:`${mask.width}%`,height:`${mask.height}%`}}
-          role="group" tabIndex={0} aria-label={mask.name} onFocus={()=>setSelected(mask.key)} onKeyDown={e=>keyMove(e,mask.key,mask)} onPointerDown={e=>startDrag(e,mask.key,"move",mask)}>
+          role="group" tabIndex={active?0:-1} aria-label={mask.name} onKeyDown={e=>{if(active)keyMove(e,mask.key,mask);}} onPointerDown={e=>{if(drawing===null&&active)startDrag(e,mask.key,"move",mask);}}>
           <svg viewBox={`0 0 ${px.width} ${px.height}`} preserveAspectRatio="none" aria-hidden="true"><path d={maskPath({...px,x:0,y:0})} fill="currentColor" fillOpacity=".15" stroke="currentColor" strokeWidth="2" vectorEffect="non-scaling-stroke" strokeDasharray="5 4"/></svg>
           {active && <><span className="visual-calibration-label"><Move size={12}/>{mask.name}</span>
             {(["nw","ne","sw","se"] as const).map(mode=><span key={mode} className={`visual-resize-handle handle-${mode}`} aria-hidden="true" onPointerDown={e=>startDrag(e,mask.key,mode,mask)}/>)}
@@ -120,6 +152,10 @@ export function VisualAreaCalibrator({ src, alt, width, height, area, onAreaChan
           </>}
         </div>;
       })}
+      {drawing!==null&&<svg className={`mask-drawing-overlay ${mode==="protected"?"protected":""}`} viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" aria-hidden="true">
+        {drawing.length>0&&<polyline points={drawing.map(p=>`${p.x*width/100},${p.y*height/100}`).join(" ")} fill="none" stroke="currentColor" strokeWidth="2" vectorEffect="non-scaling-stroke"/>}
+        {drawing.map((p,i)=><circle key={i} cx={p.x*width/100} cy={p.y*height/100} r={Math.min(width,height)*(i===0?.013:.008)} fill="currentColor" stroke="#fff" strokeWidth="1" vectorEffect="non-scaling-stroke"/>)}
+      </svg>}
     </div>
   </div>;
 }
