@@ -3,10 +3,11 @@
 import Link from "next/link";
 import { Menu, Search, ShoppingBag, UserRound, X } from "lucide-react";
 import { useState } from "react";
+import { LogoutButton } from "@/components/logout-button";
 import { BrandMark } from "@/components/brand-mark";
 import { useCart } from "@/src/modules/cart/ui/cart-provider";
 
-export function SiteHeader() {
+export function SiteHeader({ user }: { user: { name: string; role: string } | null }) {
   const { itemCount } = useCart();
   const [open, setOpen] = useState(false);
   return (
@@ -24,7 +25,10 @@ export function SiteHeader() {
         </nav>
         <div className="header-actions">
           <Link href="/catalogo" className="icon-button desktop-only" aria-label="Buscar"><Search size={20} /></Link>
-          <Link href="/ingresar" className="icon-button" aria-label="Mi cuenta"><UserRound size={20} /></Link>
+          {user ? <details className="header-account" key={user.name + user.role}>
+            <summary aria-label="Abrir menú de mi cuenta"><UserRound size={19} /><span><strong>{user.name.split(" ")[0]}</strong>{user.role === "ADMIN" && <small>Admin</small>}</span></summary>
+            <div className="header-account-menu"><strong>{user.name}</strong><Link href="/mi-cuenta" onClick={(event)=>event.currentTarget.closest("details")?.removeAttribute("open")}>Mi cuenta</Link>{["ADMIN", "DESIGNER", "PRODUCTION", "CUSTOMER_SUPPORT"].includes(user.role) && <Link href="/admin" onClick={(event)=>event.currentTarget.closest("details")?.removeAttribute("open")}>Administración</Link>}<LogoutButton /></div>
+          </details> : <Link href="/ingresar" className="icon-button" aria-label="Iniciar sesión"><UserRound size={20} /></Link>}
           <Link href="/carrito" className="icon-button cart-button" aria-label={`Carrito, ${itemCount} productos`}>
             <ShoppingBag size={21} />{itemCount > 0 && <span>{itemCount}</span>}
           </Link>

@@ -21,7 +21,10 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
       if (!order) return NextResponse.json({ error: "NOT_FOUND" }, { status: 404 });
       assertOrderTransition(order.status, input.status);
       if (["APPROVED", "IN_PRODUCTION"].includes(input.status) && !allRequiredProofsApproved(order.items)) return NextResponse.json({ error: "PROOFS_PENDING", message: "El cliente debe aprobar todos los diseños pendientes." }, { status: 409 });
-      if (input.status === "CANCELLED" && order.status === "PENDING_PAYMENT") await settleInventory(tx, id, false);
+      if (input.status === "CANCELLED" && order.status === "PENDING_PAYMENT") {
+        await settleInventory(tx, id, false);
+        await tx.payment.updateMany({ where: { orderId: id, provider: "nequi", status: { in: ["CREATED", "PENDING"] } }, data: { status: "VOIDED" } });
+      }
       await tx.order.update({ where: { id }, data: { status: input.status } });
       await tx.orderStatusHistory.create({ data: { orderId: id, actorId: user.id, fromStatus: order.status, toStatus: input.status, note: input.note } });
       await tx.auditLog.create({ data: { actorId: user.id, action: "ORDER_STATUS_CHANGED", entityType: "Order", entityId: id, before: { status: order.status }, after: { status: input.status }, metadata: { note: input.note } } });

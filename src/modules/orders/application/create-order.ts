@@ -19,6 +19,7 @@ import type { AuthenticatedUser } from "@/src/modules/identity/infrastructure/se
 
 export const createOrderSchema = z.object({
   idempotencyKey: z.string().uuid(),
+  paymentMethod: z.literal("nequi").optional(),
   expectedGrandTotal: z.number().int().min(0).max(2_147_483_647),
   items: z.array(z.object({
     ...quoteRequestSchema.shape,
@@ -75,8 +76,9 @@ export class PriceChangedError extends Error {
 }
 
 export async function createOrder(raw: CreateOrderInput, user: AuthenticatedUser) {
-  assertProductionEnv();
   const input = createOrderSchema.parse(raw);
+  const manual = input.paymentMethod === "nequi";
+  assertProductionEnv(manual ? "nequi" : env.PAYMENT_PROVIDER);
   const existing = await prisma.order.findUnique({ where: { idempotencyKey: input.idempotencyKey }, include: { payments: true } });
   if (existing) {
     if (existing.userId !== user.id) throw new Error("FORBIDDEN");
@@ -86,6 +88,7 @@ export async function createOrder(raw: CreateOrderInput, user: AuthenticatedUser
   }
 
   const settings = await getStoreSettings();
+  if (manual && !settings.nequiNumber) throw new Error("NEQUI_NOT_CONFIGURED");
   const guestHash = await guestAssetHash();
   const pricedItems = await Promise.all(
     input.items.map(async (item) => {
@@ -109,7 +112,7 @@ export async function createOrder(raw: CreateOrderInput, user: AuthenticatedUser
   const grandTotal = merchandiseTotal + shippingTotal;
   if (grandTotal !== input.expectedGrandTotal) throw new PriceChangedError(pricedItems.map((item) => item.quote), settings.shipping);
   const number = orderNumber();
-  const provider = paymentProvider();
+  const provider = manual ? null : paymentProvider();
   const reference = `${number}-${randomBytes(4).toString("hex")}`;
 
   const { order, payment } = await prisma.$transaction(async (tx) => {
@@ -155,11 +158,15 @@ export async function createOrder(raw: CreateOrderInput, user: AuthenticatedUser
     }
     await reserveInventory(tx, createdOrder.id, pricedItems.map(({ item }) => item));
     const createdPayment = await tx.payment.create({
-      data: { orderId: createdOrder.id, provider: provider.name, providerReference: reference, status: "CREATED", amount: grandTotal },
+      data: { orderId: createdOrder.id, provider: provider?.name ?? "nequi", providerReference: reference, status: manual ? "PENDING" : "CREATED", amount: grandTotal,
+        ...(manual ? { checkoutUrl: `/checkout/resultado?order=${encodeURIComponent(number)}`, rawResponse: { recipient: settings.nequiNumber } } : {}),
+      },
     });
     await tx.businessEvent.create({ data: { name: "checkout_started", userId: user.id, entityType: "Order", entityId: createdOrder.id, properties: { total: grandTotal, itemCount: pricedItems.length } } });
     return { order: createdOrder, payment: createdPayment };
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+
+  if (!provider) return { order, checkoutUrl: payment.checkoutUrl, reused: false };
 
   try {
     const checkout = await provider.createCheckout({

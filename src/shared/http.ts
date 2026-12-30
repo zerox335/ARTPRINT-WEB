@@ -6,6 +6,7 @@ export function apiError(error: unknown): NextResponse {
   if (error instanceof ZodError) {
     return NextResponse.json({ error: "VALIDATION_ERROR", message: "Revisa los datos enviados", issues: error.issues.map((issue) => ({ path: issue.path.join("."), message: issue.message })) }, { status: 400 });
   }
+  if (error instanceof Error && error.message === "NEQUI_NOT_CONFIGURED") return NextResponse.json({ error: "NEQUI_NOT_CONFIGURED", message: "El pago por Nequi no está configurado. Contacta con ArtPrint." }, { status: 503 });
   if (error instanceof Error && error.message === "UNAUTHENTICATED") return NextResponse.json({ error: "UNAUTHENTICATED", message: "Inicia sesión para continuar" }, { status: 401 });
   if (error instanceof Error && error.message === "FORBIDDEN") return NextResponse.json({ error: "FORBIDDEN", message: "No tienes permiso para realizar esta acción" }, { status: 403 });
   if (error instanceof Error && error.message === "EXISTING_ORDER_TOTAL") return NextResponse.json({ error: "EXISTING_ORDER_TOTAL", message: "Ya existe un pedido con otro total. Revisa tus pedidos antes de iniciar otro pago." }, { status: 409 });
@@ -21,8 +22,13 @@ export function apiError(error: unknown): NextResponse {
 export function assertSameOrigin(request: NextRequest): void {
   const origin = request.headers.get("origin");
   if (!origin) return;
-  const allowed = new URL(env.NEXT_PUBLIC_APP_URL).origin;
-  if (origin !== allowed) throw new Error("FORBIDDEN");
+  const allowed = new Set([new URL(env.NEXT_PUBLIC_APP_URL).origin]);
+  if (process.env.VERCEL === "1") {
+    for (const host of [process.env.VERCEL_URL, process.env.VERCEL_BRANCH_URL, process.env.VERCEL_PROJECT_PRODUCTION_URL]) {
+      if (host && /^[a-z0-9.-]+\.vercel\.app$/i.test(host)) allowed.add(`https://${host}`);
+    }
+  }
+  if (!allowed.has(origin) || origin !== request.nextUrl.origin) throw new Error("FORBIDDEN");
 }
 
 const rateBuckets = new Map<string, { hits: number; resetAt: number }>();

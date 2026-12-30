@@ -11,7 +11,7 @@ import { formatMoney } from "@/src/shared/money";
 
 type User = { id: string; name: string; email: string };
 
-export function CheckoutForm({ shippingSettings }: { shippingSettings: ShippingSettings }) {
+export function CheckoutForm({ shippingSettings, manualNequi = false }: { shippingSettings: ShippingSettings; manualNequi?: boolean }) {
   const { lines, total, ready, updateQuotes } = useCart();
   const [user, setUser] = useState<User | null | undefined>(undefined);
   const [error, setError] = useState("");
@@ -28,6 +28,7 @@ export function CheckoutForm({ shippingSettings }: { shippingSettings: ShippingS
       const form = new FormData(event.currentTarget);
       const payload = {
         idempotencyKey: idempotencyKey.current,
+        ...(manualNequi ? {paymentMethod: "nequi"} : {}),
         expectedGrandTotal: total + shipping,
         items: checkoutItemsFromCart(lines),
         customer: { name: String(form.get("name")), email: String(form.get("email")), phone: String(form.get("phone")) },
@@ -59,7 +60,7 @@ export function CheckoutForm({ shippingSettings }: { shippingSettings: ShippingS
         <fieldset><legend><MapPin size={18} /> Método de entrega</legend><div className="delivery-options"><button type="button" className={deliveryMethod === "SHIPPING" ? "delivery-option active" : "delivery-option"} onClick={() => setDeliveryMethod("SHIPPING")}><Truck size={21} /><span><strong>Envío nacional</strong><small>Recíbelo en la dirección indicada</small></span></button><button type="button" className={deliveryMethod === "PICKUP" ? "delivery-option active" : "delivery-option"} onClick={() => setDeliveryMethod("PICKUP")}><Store size={21} /><span><strong>Recoger con ArtPrint</strong><small>Coordinamos el punto y horario contigo</small></span></button></div>{deliveryMethod === "SHIPPING" && <div className="form-grid delivery-address"><label className="full-field">Dirección<input required name="line1" minLength={5} maxLength={160} autoComplete="address-line1" placeholder="Calle, carrera, número" /></label><label className="full-field">Complemento<input name="line2" maxLength={160} autoComplete="address-line2" placeholder="Apartamento, oficina (opcional)" /></label><label>Ciudad<input required name="city" minLength={2} maxLength={100} autoComplete="address-level2" /></label><label>Departamento<input required name="department" minLength={2} maxLength={100} autoComplete="address-level1" /></label></div>}<div className="form-grid"><label className="full-field">Notas de producción o entrega<textarea name="notes" maxLength={500} rows={3} placeholder={deliveryMethod === "PICKUP" ? "Horario preferido o indicaciones para contactarte" : "Indicaciones adicionales (opcional)"} /></label></div></fieldset>
         {error && <p className="inline-alert" role="alert">{error}</p>}
       </div>
-      <aside className="order-summary checkout-order"><div className="checkout-secure"><LockKeyhole size={18} /><span>Checkout seguro</span></div><h2>Tu pedido</h2><div className="mini-lines">{lines.map((line) => <div key={line.id}><span>{line.quantity}× {line.productName}<small>{line.variant.name}</small></span><strong>{formatMoney(line.quote.total)}</strong></div>)}</div><div className="summary-row"><span>Subtotal</span><span>{formatMoney(total)}</span></div><div className="summary-row"><span>{deliveryMethod === "PICKUP" ? "Recogida" : "Envío"}</span><span>{shipping ? formatMoney(shipping) : "Gratis"}</span></div><div className="summary-grand"><span>Total</span><strong>{formatMoney(total + shipping)}</strong></div><button className="button button-gradient button-block" disabled={submitting}>{submitting ? "Creando pedido…" : "Ir al pago"} <ChevronRight size={17} /></button><p className="legal-note"><CheckCircle2 size={15} /> El pago solo se confirma después del webhook auténtico de la pasarela.</p></aside>
+      <aside className="order-summary checkout-order"><div className="checkout-secure"><LockKeyhole size={18} /><span>Checkout seguro</span></div><h2>Tu pedido</h2><div className="mini-lines">{lines.map((line) => <div key={line.id}><span>{line.quantity}× {line.productName}<small>{line.variant.name}</small></span><strong>{formatMoney(line.quote.total)}</strong></div>)}</div><div className="summary-row"><span>Subtotal</span><span>{formatMoney(total)}</span></div><div className="summary-row"><span>{deliveryMethod === "PICKUP" ? "Recogida" : "Envío"}</span><span>{shipping ? formatMoney(shipping) : "Gratis"}</span></div><div className="summary-grand"><span>Total</span><strong>{formatMoney(total + shipping)}</strong></div><button className="button button-gradient button-block" disabled={submitting}>{submitting ? "Creando pedido…" : manualNequi ? "Continuar con Nequi" : "Ir al pago"} <ChevronRight size={17} /></button><p className="legal-note"><CheckCircle2 size={15} /> {manualNequi ? "Guarda tu pedido y envía el comprobante. ArtPrint verificará el pago antes de producir." : "El pago solo se confirma después de la verificación de la pasarela."}</p></aside>
     </form>
   );
 }

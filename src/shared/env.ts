@@ -43,15 +43,15 @@ const envSchema = z.object({
 
 export const env = envSchema.parse(process.env);
 
-export function assertProductionEnv(): void {
+export function assertProductionEnv(provider: typeof env.PAYMENT_PROVIDER | "nequi" = env.PAYMENT_PROVIDER): void {
   if (env.NODE_ENV !== "production") return;
   if (env.DEMO_MODE === "true") throw new Error("Real checkout requires DEMO_MODE=false");
   if (!env.NEXT_PUBLIC_APP_URL.startsWith("https://")) throw new Error("Production checkout requires HTTPS");
   if (!env.DATABASE_URL) throw new Error("DATABASE_URL is required in production");
   if (!env.SESSION_SECRET) throw new Error("SESSION_SECRET is required in production");
-  if (env.PAYMENT_PROVIDER === "wompi" && (env.WOMPI_ENVIRONMENT !== "production" || !env.WOMPI_PUBLIC_KEY?.startsWith("pub_prod_") || !env.WOMPI_INTEGRITY_SECRET || !env.WOMPI_EVENTS_SECRET)) throw new Error("Production Wompi credentials required");
-  if (env.PAYMENT_PROVIDER === "mercadopago" && (!env.MERCADOPAGO_ACCESS_TOKEN || env.MERCADOPAGO_ACCESS_TOKEN.startsWith("TEST-") || !env.MERCADOPAGO_WEBHOOK_SECRET)) throw new Error("Production Mercado Pago credentials required");
-  if (env.PAYMENT_PROVIDER === "sandbox") {
+  if (provider === "wompi" && (env.WOMPI_ENVIRONMENT !== "production" || !env.WOMPI_PUBLIC_KEY?.startsWith("pub_prod_") || !env.WOMPI_INTEGRITY_SECRET || !env.WOMPI_EVENTS_SECRET)) throw new Error("Production Wompi credentials required");
+  if (provider === "mercadopago" && (!env.MERCADOPAGO_ACCESS_TOKEN || env.MERCADOPAGO_ACCESS_TOKEN.startsWith("TEST-") || !env.MERCADOPAGO_WEBHOOK_SECRET)) throw new Error("Production Mercado Pago credentials required");
+  if (provider === "sandbox") {
     throw new Error("Sandbox payments cannot be enabled in production");
   }
 }

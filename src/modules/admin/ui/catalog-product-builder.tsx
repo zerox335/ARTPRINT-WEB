@@ -45,19 +45,19 @@ function AreaNumber({ label, value, suffix = "%", min = 0, max = 100, onChange }
   return <label>{label}<span><input type="number" value={value} min={min} max={max} step="0.1" onChange={(event) => onChange(Number(event.target.value))} /><small>{suffix}</small></span></label>;
 }
 
-export function CatalogProductBuilder({ categories }: { categories: Array<{ id: string; name: string }> }) {
+export function CatalogProductBuilder({ categories, reference }: { categories: Array<{ id: string; name: string }>; reference?: { slug: string; brand: string; series: string; model: string } }) {
   const router = useRouter();
-  const [name, setName] = useState("");
-  const [slug, setSlug] = useState("");
-  const [slugEdited, setSlugEdited] = useState(false);
-  const [productType, setProductType] = useState("");
+  const [name, setName] = useState(reference ? `Carcasa ${reference.model}` : "");
+  const [slug, setSlug] = useState(reference ? `carcasa-${reference.slug}` : "");
+  const [slugEdited, setSlugEdited] = useState(Boolean(reference));
+  const [productType, setProductType] = useState(reference ? "CASE" : "");
   const [customizable, setCustomizable] = useState(true);
   const [gallery, setGallery] = useState<AdminUploadedAsset[]>([]);
-  const [mockups, setMockups] = useState<MockupDraft[]>([makeMockup(0)]);
+  const [mockups, setMockups] = useState<MockupDraft[]>(() => [reference ? {...makeMockup(0), name:"Posterior", view:"BACK"} : makeMockup(0)]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [createdSlug, setCreatedSlug] = useState("");
-  const [categoryId, setCategoryId] = useState("");
+  const [categoryId, setCategoryId] = useState(reference ? categories.find(category=>categoryMatchesType(category.name,"CASE"))?.id ?? "" : "");
   const [readyMade, setReadyMade] = useState(false);
 
   function updateMockup(id: string, update: (mockup: MockupDraft) => MockupDraft) {
@@ -182,9 +182,9 @@ export function CatalogProductBuilder({ categories }: { categories: Array<{ id: 
       <section className="builder-section">
         <div className="builder-section-title"><span>02</span><div><h2>Características e inventario</h2><p>Solo los datos correspondientes al producto seleccionado.</p></div></div>
         <div className="form-grid">
-          {productType === "CASE" && <><label>Marca<input name="brand" required={productType === "CASE"} placeholder="Samsung, Apple, ArtPrint…" /></label>
-          <label>Serie<input name="series" placeholder="Galaxy A, iPhone 15, Camiseta Premium…" /></label>
-          <label>Modelo o referencia<input name="deviceModel" required={productType === "CASE"} placeholder="Galaxy A55, iPhone 15…" /></label><label>Tipo de carcasa<input required name="variantName" placeholder="TPU, rígida, 2D…" /></label></>}
+          {productType === "CASE" && <><label>Marca<input name="brand" defaultValue={reference?.brand} required={productType === "CASE"} placeholder="Samsung, Apple, ArtPrint…" /></label>
+          <label>Serie<input name="series" defaultValue={reference?.series} placeholder="Galaxy A, iPhone 15, Camiseta Premium…" /></label>
+          <label>Modelo o referencia<input name="deviceModel" defaultValue={reference?.model} required={productType === "CASE"} placeholder="Galaxy A55, iPhone 15…" /></label><label>Tipo de carcasa<input required name="variantName" placeholder="TPU, rígida, 2D…" /></label></>}
 
           <label>Material<input name="material" placeholder="TPU, algodón, cerámica…" /></label>
           <label>Color<input name="color" placeholder="Blanco" /></label>

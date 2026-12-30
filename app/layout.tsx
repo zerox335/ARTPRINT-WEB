@@ -1,3 +1,4 @@
+import { currentUser } from "@/src/modules/identity/infrastructure/session";
 import type { Metadata } from "next";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
@@ -27,11 +28,12 @@ export const metadata: Metadata = {
   twitter: { card: "summary_large_image", title: "ArtPrint | Productos personalizados", description: "Tu idea, hecha objeto.", images: ["/brand/artprint-studio.jpg"] },
 };
 
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  const user = await currentUser();
   return (
     <html lang="es">
       <body>
-        <CartProvider><SiteHeader /><main>{children}</main><SiteFooter /><WhatsAppLink /></CartProvider>
+        <CartProvider><SiteHeader user={user ? { name: user.name, role: user.role } : null} /><main>{children}</main><SiteFooter /><WhatsAppLink /></CartProvider>
       </body>
     </html>
   );

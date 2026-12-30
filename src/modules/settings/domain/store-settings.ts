@@ -5,6 +5,8 @@ const sizes = z.object({ SMALL: money, MEDIUM: money, LARGE: money });
 export const techniques = ["DTF", "Sublimación", "Vinilo textil", "Vinilo premium", "UV", "Sublimación 3D"] as const;
 export const storeSettingsSchema = z.object({
   whatsappNumber: z.union([z.literal(""), z.string().regex(/^[1-9]\d{9,14}$/)]),
+  nequiNumber: z.union([z.literal(""), z.string().regex(/^3[0-9]{9}$/)]).default("3105880340"),
+  paymentEmail: z.union([z.literal(""), z.string().email().max(200)]).default(""),
   shipping: z.object({ standard: money, freeMinimum: z.number().int().min(1).max(100_000_000).nullable() }),
   area: sizes,
   sleeve: sizes,
@@ -18,7 +20,7 @@ export type StoreSettings = z.infer<typeof storeSettingsSchema>;
 export type ShippingSettings = StoreSettings["shipping"];
 
 export const defaultStoreSettings: StoreSettings = {
-  whatsappNumber: "", shipping: { standard: 9000, freeMinimum: 150000 },
+  whatsappNumber: "573026017386", nequiNumber: "3105880340", paymentEmail: "", shipping: { standard: 9000, freeMinimum: 150000 },
   area: { SMALL: 5000, MEDIUM: 8000, LARGE: 12000 },
   sleeve: { SMALL: 0, MEDIUM: 2000, LARGE: 4000 },
   personalizedTextPrice: 3000,

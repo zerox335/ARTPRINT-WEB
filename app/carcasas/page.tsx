@@ -1,3 +1,4 @@
+import { ProductAdminActions } from "@/components/product-admin-actions";
 import { prisma } from "@/src/infrastructure/database/prisma";
 import { currentUser } from "@/src/modules/identity/infrastructure/session";
 import type { Metadata } from "next";
@@ -20,7 +21,7 @@ function first(value?: string | string[]) {
 
 const PAGE_SIZE = 36;
 
-function CaseReferenceCard({ reference, editId }: { reference: PhoneCaseReference; editId?: string }) {
+function CaseReferenceCard({ reference, editId, canEdit }: { reference: PhoneCaseReference; editId?: string; canEdit: boolean }) {
   return (
     <article className="case-reference-card">
       <div className="case-reference-placeholder" aria-hidden="true">
@@ -32,7 +33,7 @@ function CaseReferenceCard({ reference, editId }: { reference: PhoneCaseReferenc
         <h3>Carcasa {reference.model}</h3>
         <p>{reference.brand} · {reference.series}</p>
         <span className="case-reference-status"><Clock3 size={15} /> Mockup exacto pendiente</span>
-        <small>Se habilitará la personalización cuando el recorte de cámara esté calibrado.</small>{editId && <Link className="button button-secondary" prefetch={false} href={`/admin/productos/${encodeURIComponent(editId)}#editar-mockup`}>Configurar mockup</Link>}
+        <small>Se habilitará la personalización cuando el recorte de cámara esté calibrado.</small>{canEdit && (editId ? <ProductAdminActions canEdit productId={editId} productName={`Carcasa ${reference.model}`} /> : <div className="product-admin-actions"><Link prefetch={false} href={`/admin/productos?referencia=${encodeURIComponent(reference.slug)}#nuevo-producto`}>Editar producto y mockup</Link></div>)}
       </div>
     </article>
   );
@@ -69,7 +70,7 @@ export default async function CasesPage({ searchParams }: { searchParams: Promis
   const currentPage = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? Math.min(requestedPage, pageCount) : 1;
   const references = matchingReferences.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
   const draftReferences = user?.role === "ADMIN" && references.length ? await prisma.product.findMany({
-    where: { status: "DRAFT", category: { slug: "carcasas" }, slug: { in: references.map(reference => `carcasa-${reference.slug}`) } },
+    where: { category: { slug: "carcasas" }, slug: { in: references.map(reference => `carcasa-${reference.slug}`) } },
     select: { id: true, slug: true },
   }) : [];
   const draftIds = new Map(draftReferences.map(product => [product.slug, product.id]));
@@ -119,7 +120,7 @@ export default async function CasesPage({ searchParams }: { searchParams: Promis
           <div><p className="eyebrow">Directorio de compatibilidad</p><h2>{selectedBrand || selectedSeries || query ? "Resultados para tu búsqueda" : "Elige tu modelo"}</h2><p className="case-results-note">Los productos con fotografía están listos para personalizar. Las tarjetas sin foto aún esperan su mockup exacto.</p></div>
           <span>{matchingReferences.length} {matchingReferences.length === 1 ? "referencia" : "referencias"} · {matchingCalibratedCount} {matchingCalibratedCount === 1 ? "lista" : "listas"}</span>
         </div>
-        {references.length ? <><div className="catalog-grid">{references.map((reference) => { const product = calibratedByReference.get(phoneCaseReferenceKey(reference.brand, reference.model)); return product ? <ProductCard key={reference.slug} product={product} canEdit={user?.role === "ADMIN"} /> : <CaseReferenceCard key={reference.slug} reference={reference} editId={draftIds.get(`carcasa-${reference.slug}`)} />; })}</div>{pageCount > 1 && <nav className="catalog-pagination" aria-label="Páginas de referencias">{currentPage === 1 ? <span className="disabled">Anterior</span> : <Link href={pageHref(activeFilters, currentPage - 1)} prefetch={false}>Anterior</Link>}{Array.from({ length: pageCount }, (_, index) => index + 1).map((page) => <Link aria-current={page === currentPage ? "page" : undefined} className={page === currentPage ? "active" : ""} href={pageHref(activeFilters, page)} key={page} prefetch={false}>{page}</Link>)}{currentPage === pageCount ? <span className="disabled">Siguiente</span> : <Link href={pageHref(activeFilters, currentPage + 1)} prefetch={false}>Siguiente</Link>}</nav>}</> : <div className="empty-state case-empty"><Smartphone size={38} /><h2>Aún no tenemos esa referencia</h2><p>Revisa el nombre del modelo o consulta disponibilidad por WhatsApp.</p><Link className="button button-primary" href="/carcasas">Ver todas las carcasas</Link></div>}
+        {references.length ? <><div className="catalog-grid">{references.map((reference) => { const product = calibratedByReference.get(phoneCaseReferenceKey(reference.brand, reference.model)); return product ? <ProductCard key={reference.slug} product={product} canEdit={user?.role === "ADMIN"} /> : <CaseReferenceCard key={reference.slug} reference={reference} editId={draftIds.get(`carcasa-${reference.slug}`)} canEdit={user?.role === "ADMIN"} />; })}</div>{pageCount > 1 && <nav className="catalog-pagination" aria-label="Páginas de referencias">{currentPage === 1 ? <span className="disabled">Anterior</span> : <Link href={pageHref(activeFilters, currentPage - 1)} prefetch={false}>Anterior</Link>}{Array.from({ length: pageCount }, (_, index) => index + 1).map((page) => <Link aria-current={page === currentPage ? "page" : undefined} className={page === currentPage ? "active" : ""} href={pageHref(activeFilters, page)} key={page} prefetch={false}>{page}</Link>)}{currentPage === pageCount ? <span className="disabled">Siguiente</span> : <Link href={pageHref(activeFilters, currentPage + 1)} prefetch={false}>Siguiente</Link>}</nav>}</> : <div className="empty-state case-empty"><Smartphone size={38} /><h2>Aún no tenemos esa referencia</h2><p>Revisa el nombre del modelo o consulta disponibilidad por WhatsApp.</p><Link className="button button-primary" href="/carcasas">Ver todas las carcasas</Link></div>}
       </section>
     </>
   );

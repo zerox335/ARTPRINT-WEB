@@ -1,3 +1,4 @@
+import { phoneCaseCatalogReferences } from "@/src/modules/catalog/infrastructure/demo-cases";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -10,11 +11,18 @@ import { formatMoney } from "@/src/shared/money";
 
 export const metadata: Metadata = { title: "Productos · Administración", robots: { index: false, follow: false } };
 
-export default async function AdminProductsPage({ searchParams }: { searchParams: Promise<{ q?: string; categoria?: string; pagina?: string }> }) {
+export default async function AdminProductsPage({ searchParams }: { searchParams: Promise<{ q?: string; categoria?: string; pagina?: string; referencia?: string }> }) {
   const user = await currentUser();
   if (!user) redirect("/ingresar?next=/admin/productos");
   if (user.role !== "ADMIN") redirect("/admin");
-  const { q: rawQuery, categoria, pagina } = await searchParams;
+  const { q: rawQuery, categoria, pagina, referencia } = await searchParams;
+  const reference = phoneCaseCatalogReferences.find(item => item.slug === referencia);
+  if (reference) {
+    const existing = await prisma.product.findUnique({ where: { slug: `carcasa-${reference.slug}` }, select: { id: true } });
+    if (existing) redirect(`/admin/productos/${existing.id}#editar-mockup`);
+    const categories = await prisma.category.findMany({ where: { active: true }, orderBy: { position: "asc" }, select: { id: true, name: true } });
+    return <section className="container admin-page"><Link className="back-link" href="/carcasas"><ArrowLeft size={16} /> Volver a carcasas</Link><div className="admin-top"><div><h1>Configurar carcasa {reference.model}</h1><p>Completa la foto, precio y mockup de esta referencia.</p></div></div><div id="nuevo-producto"><CatalogProductBuilder key={reference.slug} categories={categories} reference={reference} /></div></section>;
+  }
   const query = rawQuery?.trim().slice(0, 100) ?? "";
   const page = Math.min(1000, Math.max(1, Number.parseInt(pagina ?? "1", 10) || 1));
   const where = { ...(categoria ? { categoryId: categoria } : {}), ...(query ? { OR: [{ name: { contains: query, mode: "insensitive" as const } }, { slug: { contains: query, mode: "insensitive" as const } }, { variants: { some: { sku: { contains: query, mode: "insensitive" as const } } } }] } : {}) };

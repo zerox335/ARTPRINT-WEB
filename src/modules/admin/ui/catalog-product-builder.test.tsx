@@ -10,6 +10,14 @@ vi.mock("./visual-area-calibrator", () => ({ VisualAreaCalibrator: () => null })
 afterEach(cleanup);
 
 describe("quick catalog form", () => {
+  it("prefills a pending phone reference opened directly from the storefront", () => {
+    render(<CatalogProductBuilder categories={[{ id: "case", name: "Carcasas" }]} reference={{ slug: "iphone-11", brand: "Apple", series: "iPhone 11", model: "iPhone 11" }}/>);
+    expect((screen.getByLabelText("Tipo de producto") as HTMLSelectElement).value).toBe("CASE");
+    expect((screen.getByLabelText("Nombre del producto") as HTMLInputElement).value).toBe("Carcasa iPhone 11");
+    expect((screen.getByLabelText("Marca") as HTMLInputElement).value).toBe("Apple");
+    expect((screen.getByLabelText("Modelo o referencia") as HTMLInputElement).value).toBe("iPhone 11");
+    expect((screen.getByLabelText("Categoría") as HTMLSelectElement).value).toBe("case");
+  });
   it("starts with product type and asks only for applicable phone, clothing and drinkware fields", () => {
     render(<CatalogProductBuilder categories={[{ id: "case", name: "Carcasas" }, { id: "textile", name: "Textiles" }, { id: "mugs", name: "Mugs y termos" }]}/>);
     expect(screen.queryByLabelText("Nombre del producto")).toBeNull();
