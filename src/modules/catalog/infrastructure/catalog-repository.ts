@@ -1,3 +1,4 @@
+import { readMaskGeometry } from "@/src/modules/catalog/domain/print-mask";
 import type { CatalogRepository, PrintExclusionView, ProductView } from "@/src/modules/catalog/domain/catalog";
 import { prisma } from "@/src/infrastructure/database/prisma";
 import { env } from "@/src/shared/env";
@@ -14,13 +15,9 @@ function parsePrintExclusions(metadata: Record<string, unknown>): Record<string,
       if (!item || typeof item !== "object" || Array.isArray(item)) return [];
       const entry = item as Record<string, unknown>;
       if (typeof entry.id !== "string" || typeof entry.name !== "string" || typeof entry.x !== "number" || typeof entry.y !== "number" || typeof entry.width !== "number" || typeof entry.height !== "number") return [];
-      return [{ id: entry.id, name: entry.name, x: entry.x, y: entry.y, width: entry.width, height: entry.height, ...(typeof entry.radius === "number" ? { radius: entry.radius } : {}) }];
+      return [{ id: entry.id, name: entry.name, x: entry.x, y: entry.y, width: entry.width, height: entry.height, ...readMaskGeometry(entry) }];
     })];
   }));
-}
-
-function parsePrintAreaShape(value: unknown): "RECTANGLE" | "ROUNDED" | "CIRCLE" {
-  return value === "CIRCLE" || value === "ROUNDED" ? value : "RECTANGLE";
 }
 
 async function loadDbProducts(where?: { slug?: string; variantId?: string; category?: string; query?: string }) {
@@ -71,7 +68,7 @@ function mapProduct(product: DbProduct): ProductView {
     leadTime,
     techniques: techniques.length ? techniques : ["DTF"],
     variants: product.variants.map((variant) => ({ id: variant.id, sku: variant.sku, name: variant.name, color: variant.color ?? undefined, colorHex: variant.colorHex ?? undefined, size: variant.size ?? undefined, material: variant.material ?? undefined, technique: variant.technique ?? undefined, priceModifier: variant.priceModifier, available: variant.active && (!variant.inventory?.tracked || variant.inventory.quantity > variant.inventory.reserved), availableQuantity: variant.inventory?.tracked ? Math.max(0, variant.inventory.quantity - variant.inventory.reserved) : undefined })),
-    printAreas: product.mockups.flatMap((mockup) => mockup.printAreas.filter((area) => !activePrintAreaIds || activePrintAreaIds.has(area.id)).map((area) => ({ id: area.id, key: `${mockup.view.toLocaleLowerCase("en")}-${area.name.toLocaleLowerCase("es").replaceAll(" ", "-")}`, name: area.name, view: mockup.view, x: area.x, y: area.y, width: area.width, height: area.height, realWidthCm: area.realWidthCm, realHeightCm: area.realHeightCm, allowOverflow: area.allowOverflow, shape: parsePrintAreaShape(printAreaShapes[area.id]), mirrorMockup: mockup.view === "RIGHT_SLEEVE", mockupImageUrl: publicImageUrl(mockup.imageUrl), exclusions: printExclusions[area.id] }))),
+    printAreas: product.mockups.flatMap((mockup) => mockup.printAreas.filter((area) => !activePrintAreaIds || activePrintAreaIds.has(area.id)).map((area) => ({ id: area.id, key: `${mockup.view.toLocaleLowerCase("en")}-${area.name.toLocaleLowerCase("es").replaceAll(" ", "-")}`, name: area.name, view: mockup.view, x: area.x, y: area.y, width: area.width, height: area.height, realWidthCm: area.realWidthCm, realHeightCm: area.realHeightCm, allowOverflow: area.allowOverflow, ...readMaskGeometry(printAreaShapes[area.id]), mockupWidthPx: mockup.widthPx, mockupHeightPx: mockup.heightPx, mirrorMockup: mockup.view === "RIGHT_SLEEVE", mockupImageUrl: publicImageUrl(mockup.imageUrl), exclusions: printExclusions[area.id] }))),
     highlights,
     mockupStatus,
     readyMade: metadata.readyMade === true,

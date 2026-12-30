@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { maskGeometrySchema } from "@/src/modules/catalog/domain/print-mask";
 
 const optionalLabel = z.string().trim().max(120).optional();
 const percentage = z.number().min(0).max(100);
@@ -22,8 +23,7 @@ const rectangleSchema = z.object({
 const exclusionSchema = rectangleSchema.and(z.object({
   id: z.string().min(1).max(120).optional(),
   name: z.string().trim().min(2).max(80),
-  radius: z.number().min(0).max(50).optional(),
-}));
+})).and(maskGeometrySchema);
 
 const printAreaSchema = rectangleSchema.and(z.object({
   id: z.string().min(1).max(120).optional(),
@@ -31,9 +31,8 @@ const printAreaSchema = rectangleSchema.and(z.object({
   realWidthCm: z.number().gt(0).max(300),
   realHeightCm: z.number().gt(0).max(300),
   allowOverflow: z.boolean().default(false),
-  shape: z.enum(["RECTANGLE", "ROUNDED", "CIRCLE"]).default("RECTANGLE"),
-  exclusions: z.array(exclusionSchema).max(6).default([]),
-}));
+  exclusions: z.array(exclusionSchema).max(12).default([]),
+})).and(maskGeometrySchema);
 
 const mockupSchema = visualSourceSchema.and(z.object({
   id: z.string().min(1).max(120).optional(),

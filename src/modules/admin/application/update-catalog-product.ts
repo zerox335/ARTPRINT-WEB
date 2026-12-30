@@ -63,7 +63,7 @@ export async function updateCatalogProduct(productId: string, input: CatalogProd
     };
   });
   const activePrintAreaIds = preparedMockups.flatMap((mockup) => mockup.printAreas.map((area) => area.id));
-  const printAreaShapes = Object.fromEntries(preparedMockups.flatMap((mockup) => mockup.printAreas.map((area) => [area.id, area.shape])));
+  const printAreaShapes = Object.fromEntries(preparedMockups.flatMap((mockup) => mockup.printAreas.map((area) => [area.id, { shape: area.shape ?? "RECTANGLE", ...(area.radius !== undefined ? { radius: area.radius } : {}), ...(area.points ? { points: area.points } : {}) }])));
   const printExclusions = Object.fromEntries(preparedMockups.flatMap((mockup) => mockup.printAreas.filter((area) => area.exclusions.length).map((area) => [area.id, area.exclusions.map((exclusion) => ({ id: exclusion.id ?? `exclusion-${randomUUID()}`, ...exclusion }))])));
   const previousMetadata = metadataRecord(existing.metadata);
   const metadata = {

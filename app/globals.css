@@ -954,3 +954,25 @@ img { max-width: 100%; height: auto; }
 .wa-compose { margin-top:12px; }
 .wa-empty { padding:24px 18px; color:var(--ink-soft); font-size:.85rem; }
 @media(max-width:760px) { .wa-inbox{grid-template-columns:1fr}.wa-list{max-height:240px;border-right:none;border-bottom:1px solid var(--line)}.wa-messages{max-height:400px}.wa-bubble{max-width:96%} }
+
+/* Universal clipping-mask calibration */
+.visual-calibrator { max-height: none; }
+.visual-calibration-rect.mask-outline { border: 0; background: none; color: var(--violet); }
+.visual-calibration-exclusion.mask-outline { color: var(--coral); }
+.mask-outline > svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.mask-outline.mask-selected { z-index: 8; }
+.mask-outline:not(.mask-selected) { cursor: pointer; }
+.mask-choice-tabs { margin-bottom: 10px; flex-wrap: wrap; }
+.mask-vertex, .mask-midpoint { position: absolute; transform: translate(-50%,-50%); padding: 0; display: grid; place-items: center; color: white; border: 2px solid white; border-radius: 50%; width: 15px; height: 15px; background: var(--violet); box-shadow: 0 1px 5px #25262b66; z-index: 2; touch-action: none; cursor: grab; }
+.visual-calibration-exclusion .mask-vertex { background: var(--coral); }
+.mask-midpoint { width: 14px; height: 14px; font-size: 12px; line-height: 1; border-width: 1px; background: #4b5563; cursor: pointer; z-index: 1; }
+.mask-exclusion-fields { border: 1px solid #e2dce9; border-radius: 12px; padding: 10px; margin-bottom: 10px; }
+.mask-exclusion-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; font-size: .75rem; }
+.mask-exclusion-heading button { display: inline-flex; gap: 4px; align-items: center; color: #b4234b; font-size: .7rem; }
+.mask-exclusions { margin-bottom: 14px; }
+.canvas-shell > img, .canvas-shell.textile-canvas > img { object-fit: fill; }
+.mask-layer-select { display: flex; align-items:center; gap:8px; font-size:.75rem; margin:8px 0; }
+.mask-layer-select select { min-width:0; flex:1; }
+.mask-detect-actions { display:flex; flex-wrap:wrap; gap:8px; margin:10px 0; }
+.mask-file-label { position:relative; overflow:hidden; cursor:pointer; }
+.mask-file-label input { position:absolute; inset:0; opacity:0; cursor:pointer; width:100%; }

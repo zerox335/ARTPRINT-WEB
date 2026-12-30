@@ -33,7 +33,7 @@ export async function createCatalogProduct(input: CatalogProductInput, actorId: 
   }));
 
   const printExclusions: CatalogProductMetadata["printExclusions"] = Object.fromEntries(preparedMockups.flatMap((mockup) => mockup.printAreas.filter((area) => area.exclusions.length).map((area) => [area.id, area.exclusions.map((exclusion) => ({ id: `exclusion-${randomUUID()}`, ...exclusion }))])));
-  const printAreaShapes: CatalogProductMetadata["printAreaShapes"] = Object.fromEntries(preparedMockups.flatMap((mockup) => mockup.printAreas.map((area) => [area.id, area.shape])));
+  const printAreaShapes: CatalogProductMetadata["printAreaShapes"] = Object.fromEntries(preparedMockups.flatMap((mockup) => mockup.printAreas.map((area) => [area.id, { shape: area.shape ?? "RECTANGLE", ...(area.radius !== undefined ? { radius: area.radius } : {}), ...(area.points ? { points: area.points } : {}) }])));
   const metadata: CatalogProductMetadata = {
     productType: input.productType,
     leadTime: input.leadTime,

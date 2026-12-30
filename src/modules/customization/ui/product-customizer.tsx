@@ -30,7 +30,7 @@ export function ProductCustomizer({ product, initialVariantId, initialQuantity, 
   const variant = product.variants.find((item) => item.id === variantId);
   const activeArea = product.printAreas.find((item) => item.id === activeAreaId) ?? product.printAreas[0];
   const draftKey = `artprint:v01:draft:${editLineId ?? product.id}`;
-  const handleEditorChange = useCallback((snapshot: { elements: CustomizationSpec["elements"]; previewDataUrl: string; width: number; height: number }) => {
+  const handleEditorChange = useCallback((snapshot: { elements: CustomizationSpec["elements"]; previewDataUrl?: string; width: number; height: number }) => {
     setElements(snapshot.elements);
     setPreview({ dataUrl: snapshot.previewDataUrl, width: snapshot.width, height: snapshot.height });
   }, []);

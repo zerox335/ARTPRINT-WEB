@@ -1,3 +1,5 @@
+import type { MaskGeometry } from "./print-mask";
+
 export type ProductCategory = {
   id: string;
   name: string;
@@ -20,17 +22,16 @@ export type ProductVariantView = {
   availableQuantity?: number; // undefined means stock is not tracked
 };
 
-export type PrintExclusionView = {
+export type PrintExclusionView = MaskGeometry & {
   id: string;
   name: string;
   x: number;
   y: number;
   width: number;
   height: number;
-  radius?: number;
 };
 
-export type PrintAreaView = {
+export type PrintAreaView = MaskGeometry & {
   id: string;
   key: string;
   name: string;
@@ -42,9 +43,10 @@ export type PrintAreaView = {
   realWidthCm: number;
   realHeightCm: number;
   allowOverflow?: boolean;
-  shape?: "RECTANGLE" | "ROUNDED" | "CIRCLE";
   mirrorMockup?: boolean;
   mockupImageUrl?: string;
+  mockupWidthPx?: number;
+  mockupHeightPx?: number;
   exclusions?: PrintExclusionView[];
 };
 

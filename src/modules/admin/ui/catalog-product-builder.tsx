@@ -6,16 +6,18 @@ import { Eye, Plus, Save, Sparkles, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { AdminImageUploader, type AdminUploadedAsset } from "@/src/modules/admin/ui/admin-image-uploader";
-import { VisualAreaCalibrator } from "@/src/modules/admin/ui/visual-area-calibrator";
+import { MaskFields, ExclusionFields } from "@/src/modules/admin/ui/mask-fields";
+import type { MaskGeometry } from "@/src/modules/catalog/domain/print-mask";
+import { VisualAreaCalibrator, type VisualExclusion } from "@/src/modules/admin/ui/visual-area-calibrator";
 
 type MockupView = "FRONT" | "BACK" | "LEFT_SLEEVE" | "RIGHT_SLEEVE" | "WRAP" | "CUSTOM";
-type AreaDraft = { name: string; x: number; y: number; width: number; height: number; realWidthCm: number; realHeightCm: number; allowOverflow: boolean; shape: "RECTANGLE" | "ROUNDED" | "CIRCLE"; exclusionEnabled: boolean; exclusionName: string; exclusionX: number; exclusionY: number; exclusionWidth: number; exclusionHeight: number; exclusionRadius: number };
+type AreaDraft = MaskGeometry & { name: string; x: number; y: number; width: number; height: number; realWidthCm: number; realHeightCm: number; allowOverflow: boolean; exclusions: VisualExclusion[] };
 type MockupDraft = { id: string; name: string; view: MockupView; asset?: AdminUploadedAsset; area: AreaDraft };
 
 const viewLabels: Record<MockupView, string> = { FRONT: "Frente", BACK: "Posterior", LEFT_SLEEVE: "Manga izquierda", RIGHT_SLEEVE: "Manga derecha", WRAP: "Envolvente", CUSTOM: "Vista especial" };
 
 function makeMockup(index: number): MockupDraft {
-  return { id: crypto.randomUUID(), name: index ? `Vista ${index + 1}` : "Frente", view: index ? "BACK" : "FRONT", area: { name: "Área principal", x: 30, y: 20, width: 40, height: 55, realWidthCm: 20, realHeightCm: 28, allowOverflow: false, shape: "RECTANGLE", exclusionEnabled: false, exclusionName: "Zona protegida", exclusionX: 30, exclusionY: 5, exclusionWidth: 20, exclusionHeight: 20, exclusionRadius: 8 } };
+  return { id: crypto.randomUUID(), name: index ? `Vista ${index + 1}` : "Frente", view: index ? "BACK" : "FRONT", area: { name: "Área principal", x: 30, y: 20, width: 40, height: 55, realWidthCm: 20, realHeightCm: 28, allowOverflow: false, shape: "RECTANGLE", exclusions: [] } };
 }
 
 function slugify(value: string) {
@@ -122,8 +124,8 @@ export function CatalogProductBuilder({ categories }: { categories: Array<{ id: 
             realWidthCm: mockup.area.realWidthCm,
             realHeightCm: mockup.area.realHeightCm,
             allowOverflow: mockup.area.allowOverflow,
-            shape: mockup.area.shape,
-            exclusions: mockup.area.exclusionEnabled ? [{ name: mockup.area.exclusionName, x: mockup.area.exclusionX, y: mockup.area.exclusionY, width: mockup.area.exclusionWidth, height: mockup.area.exclusionHeight, radius: mockup.area.exclusionRadius }] : [],
+            shape: mockup.area.shape, radius: mockup.area.radius, points: mockup.area.points,
+            exclusions: mockup.area.exclusions.map(({key, ...exclusion})=>{void key; return exclusion;}),
           }],
         })) : [],
       };
@@ -192,22 +194,21 @@ export function CatalogProductBuilder({ categories }: { categories: Array<{ id: 
       </section>
 
       {customizable && <section className="builder-section">
-        <div className="builder-section-title"><span>04</span><div><h2>Constructor de mockups</h2><p>Agrega frente, espalda, mangas o envolvente. Ajusta el rectángulo morado sobre la zona que realmente se puede imprimir.</p></div></div>
+        <div className="builder-section-title"><span>04</span><div><h2>Constructor de mockups</h2><p>Agrega frente, espalda, mangas o envolvente. Ajusta la máscara morada sobre la superficie imprimible y define las zonas protegidas.</p></div></div>
         <div className="admin-mockup-list">
           {mockups.map((mockup, index) => <article className="admin-mockup-editor" key={mockup.id}>
             <div className="admin-mockup-head"><div><span>Vista {index + 1}</span><h3>{mockup.name}</h3></div>{mockups.length > 1 && <button type="button" onClick={() => setMockups((current) => current.filter((item) => item.id !== mockup.id))}><Trash2 size={16} /> Quitar vista</button>}</div>
             <div className="admin-mockup-grid">
               <div>
                 <AdminImageUploader label="Imagen base del mockup" hint="Usa el producto vacío, visto de frente a la cámara." value={mockup.asset} onUploaded={(asset) => { updateMockup(mockup.id, (current) => ({ ...current, asset })); addToGallery(asset); }} onRemove={() => updateMockup(mockup.id, (current) => ({ ...current, asset: undefined }))} />
-                {mockup.asset && <VisualAreaCalibrator src={mockup.asset.url} alt={`Previsualización de ${mockup.name}`} width={mockup.asset.width} height={mockup.asset.height} area={mockup.area} shape={mockup.area.shape} onAreaChange={(next) => updateMockup(mockup.id, (current) => ({ ...current, area: { ...current.area, ...next } }))} exclusion={mockup.area.exclusionEnabled ? { x: mockup.area.exclusionX, y: mockup.area.exclusionY, width: mockup.area.exclusionWidth, height: mockup.area.exclusionHeight } : undefined} exclusionRadius={mockup.area.exclusionRadius} onExclusionChange={(next) => updateMockup(mockup.id, (current) => ({ ...current, area: { ...current.area, exclusionX: next.x, exclusionY: next.y, exclusionWidth: next.width, exclusionHeight: next.height } }))} />}
+                {mockup.asset && <VisualAreaCalibrator src={mockup.asset.url} alt={`Previsualización de ${mockup.name}`} width={mockup.asset.width} height={mockup.asset.height} area={mockup.area} onAreaChange={next=>updateMockup(mockup.id,current=>({...current,area:{...current.area,...next}}))} exclusions={mockup.area.exclusions} onExclusionsChange={exclusions=>updateMockup(mockup.id,current=>({...current,area:{...current.area,exclusions}}))} />}
               </div>
               <div className="admin-area-controls">
-                <div className="form-grid"><label>Nombre de vista<input value={mockup.name} onChange={(event) => updateMockup(mockup.id, (current) => ({ ...current, name: event.target.value }))} /></label><label>Orientación<select value={mockup.view} onChange={(event) => updateMockup(mockup.id, (current) => ({ ...current, view: event.target.value as MockupView, name: current.name || viewLabels[event.target.value as MockupView] }))}>{Object.entries(viewLabels).map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select></label><label>Forma del área<select value={mockup.area.shape} onChange={(event) => updateMockup(mockup.id, (current) => ({ ...current, area: { ...current.area, shape: event.target.value as AreaDraft["shape"] } }))}><option value="RECTANGLE">Rectangular</option><option value="ROUNDED">Redondeada</option><option value="CIRCLE">Circular</option></select></label><label className="full-field">Nombre del área<input value={mockup.area.name} onChange={(event) => updateMockup(mockup.id, (current) => ({ ...current, area: { ...current.area, name: event.target.value } }))} /></label></div>
-                <p className="admin-control-label">Zona imprimible en porcentaje</p>
-                <div className="admin-coordinate-grid"><AreaNumber label="X" value={mockup.area.x} onChange={(value) => updateMockup(mockup.id, (current) => ({ ...current, area: { ...current.area, x: value } }))} /><AreaNumber label="Y" value={mockup.area.y} onChange={(value) => updateMockup(mockup.id, (current) => ({ ...current, area: { ...current.area, y: value } }))} /><AreaNumber label="Ancho" value={mockup.area.width} min={0.1} onChange={(value) => updateMockup(mockup.id, (current) => ({ ...current, area: { ...current.area, width: value } }))} /><AreaNumber label="Alto" value={mockup.area.height} min={0.1} onChange={(value) => updateMockup(mockup.id, (current) => ({ ...current, area: { ...current.area, height: value } }))} /><AreaNumber label="Ancho real" value={mockup.area.realWidthCm} suffix="cm" min={0.1} max={300} onChange={(value) => updateMockup(mockup.id, (current) => ({ ...current, area: { ...current.area, realWidthCm: value } }))} /><AreaNumber label="Alto real" value={mockup.area.realHeightCm} suffix="cm" min={0.1} max={300} onChange={(value) => updateMockup(mockup.id, (current) => ({ ...current, area: { ...current.area, realHeightCm: value } }))} /></div>
-                <label className="check-field"><input type="checkbox" checked={mockup.area.allowOverflow} onChange={(event) => updateMockup(mockup.id, (current) => ({ ...current, area: { ...current.area, allowOverflow: event.target.checked } }))} /> Permitir que el cliente extienda el diseño fuera del borde</label>
-                <label className="check-field"><input type="checkbox" checked={mockup.area.exclusionEnabled} onChange={(event) => updateMockup(mockup.id, (current) => ({ ...current, area: { ...current.area, exclusionEnabled: event.target.checked } }))} /> Proteger cámara, asa u otra zona</label>
-                {mockup.area.exclusionEnabled && <><label className="admin-exclusion-name">Nombre de la zona protegida<input value={mockup.area.exclusionName} onChange={(event) => updateMockup(mockup.id, (current) => ({ ...current, area: { ...current.area, exclusionName: event.target.value } }))} /></label><div className="admin-coordinate-grid"><AreaNumber label="X" value={mockup.area.exclusionX} onChange={(value) => updateMockup(mockup.id, (current) => ({ ...current, area: { ...current.area, exclusionX: value } }))} /><AreaNumber label="Y" value={mockup.area.exclusionY} onChange={(value) => updateMockup(mockup.id, (current) => ({ ...current, area: { ...current.area, exclusionY: value } }))} /><AreaNumber label="Ancho" value={mockup.area.exclusionWidth} min={0.1} onChange={(value) => updateMockup(mockup.id, (current) => ({ ...current, area: { ...current.area, exclusionWidth: value } }))} /><AreaNumber label="Alto" value={mockup.area.exclusionHeight} min={0.1} onChange={(value) => updateMockup(mockup.id, (current) => ({ ...current, area: { ...current.area, exclusionHeight: value } }))} /></div></>}
+                <div className="form-grid"><label>Nombre de vista<input value={mockup.name} onChange={(event) => updateMockup(mockup.id, (current) => ({ ...current, name: event.target.value }))} /></label><label>Orientación<select value={mockup.view} onChange={(event) => updateMockup(mockup.id, (current) => ({ ...current, view: event.target.value as MockupView, name: current.name || viewLabels[event.target.value as MockupView] }))}>{Object.entries(viewLabels).map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select></label><label className="full-field">Nombre del área<input value={mockup.area.name} onChange={(event) => updateMockup(mockup.id, (current) => ({ ...current, area: { ...current.area, name: event.target.value } }))} /></label></div>
+                <MaskFields value={mockup.area} label="Forma imprimible" onChange={next=>updateMockup(mockup.id,current=>({...current,area:{...current.area,...next}}))}/>
+                <div className="admin-coordinate-grid"><AreaNumber label="Ancho real" value={mockup.area.realWidthCm} suffix="cm" min={.1} max={300} onChange={value=>updateMockup(mockup.id,current=>({...current,area:{...current.area,realWidthCm:value}}))}/><AreaNumber label="Alto real" value={mockup.area.realHeightCm} suffix="cm" min={.1} max={300} onChange={value=>updateMockup(mockup.id,current=>({...current,area:{...current.area,realHeightCm:value}}))}/></div>
+                <label className="check-field"><input type="checkbox" disabled={Boolean(mockup.area.shape && mockup.area.shape!=="RECTANGLE")} checked={Boolean(mockup.area.allowOverflow && (!mockup.area.shape || mockup.area.shape==="RECTANGLE"))} onChange={e=>updateMockup(mockup.id,current=>({...current,area:{...current.area,allowOverflow:e.target.checked}}))}/> Permitir diseño fuera del área (respeta zonas protegidas)</label>
+                <ExclusionFields exclusions={mockup.area.exclusions} onChange={exclusions=>updateMockup(mockup.id,current=>({...current,area:{...current.area,exclusions}}))}/>
               </div>
             </div>
           </article>)}

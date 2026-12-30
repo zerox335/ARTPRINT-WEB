@@ -1,3 +1,4 @@
+import { readMaskGeometry } from "@/src/modules/catalog/domain/print-mask";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -34,9 +35,8 @@ export default async function ConfigureProductPage({ params }: { params: Promise
     mockups: product.mockups.map((mockup) => {
       const areas = mockup.printAreas.map((area) => {
         const rawExclusions = Array.isArray(exclusionsByArea[area.id]) ? exclusionsByArea[area.id] as unknown[] : [];
-        const exclusions = rawExclusions.flatMap((raw) => { const item = record(raw); return typeof item.name === "string" && typeof item.x === "number" && typeof item.y === "number" && typeof item.width === "number" && typeof item.height === "number" ? [{ key: typeof item.id === "string" ? item.id : `${area.id}-exclusion`, id: typeof item.id === "string" ? item.id : undefined, name: item.name, x: item.x, y: item.y, width: item.width, height: item.height, radius: typeof item.radius === "number" ? item.radius : 0 }] : []; });
-        const shape: "RECTANGLE" | "ROUNDED" | "CIRCLE" = shapesByArea[area.id] === "ROUNDED" || shapesByArea[area.id] === "CIRCLE" ? shapesByArea[area.id] as "ROUNDED" | "CIRCLE" : "RECTANGLE";
-        return { key: area.id, id: area.id, name: area.name, x: area.x, y: area.y, width: area.width, height: area.height, realWidthCm: area.realWidthCm, realHeightCm: area.realHeightCm, allowOverflow: area.allowOverflow, shape, exclusions };
+        const exclusions = rawExclusions.flatMap((raw) => { const item = record(raw); return typeof item.name === "string" && typeof item.x === "number" && typeof item.y === "number" && typeof item.width === "number" && typeof item.height === "number" ? [{ key: typeof item.id === "string" ? item.id : `${area.id}-exclusion`, id: typeof item.id === "string" ? item.id : undefined, name: item.name, x: item.x, y: item.y, width: item.width, height: item.height, ...readMaskGeometry(item) }] : []; });
+        return { key: area.id, id: area.id, name: area.name, x: area.x, y: area.y, width: area.width, height: area.height, realWidthCm: area.realWidthCm, realHeightCm: area.realHeightCm, allowOverflow: area.allowOverflow, ...readMaskGeometry(shapesByArea[area.id]), exclusions };
       });
       return { key: mockup.id, id: mockup.id, name: mockup.name, view: mockup.view, imageUrl: mockup.imageUrl, widthPx: mockup.widthPx, heightPx: mockup.heightPx, areas, selectedAreaKey: areas[0]?.key ?? "" };
     }),

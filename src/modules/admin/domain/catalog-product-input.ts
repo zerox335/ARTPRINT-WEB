@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { maskGeometrySchema, type MaskGeometry } from "@/src/modules/catalog/domain/print-mask";
 
 const optionalLabel = z.string().trim().max(120).optional();
 const percentage = z.number().min(0).max(100);
@@ -15,17 +16,15 @@ const rectangleSchema = z.object({
 
 const printExclusionSchema = rectangleSchema.and(z.object({
   name: z.string().trim().min(2).max(80),
-  radius: z.number().min(0).max(50).optional(),
-}));
+})).and(maskGeometrySchema);
 
 const printAreaSchema = rectangleSchema.and(z.object({
   name: z.string().trim().min(2).max(80),
   realWidthCm: z.number().gt(0).max(300),
   realHeightCm: z.number().gt(0).max(300),
   allowOverflow: z.boolean().default(false),
-  shape: z.enum(["RECTANGLE", "ROUNDED", "CIRCLE"]).default("RECTANGLE"),
-  exclusions: z.array(printExclusionSchema).max(6).default([]),
-}));
+  exclusions: z.array(printExclusionSchema).max(12).default([]),
+})).and(maskGeometrySchema);
 
 const mockupSchema = z.object({
   assetId: z.string().min(1).max(120),
@@ -101,8 +100,8 @@ export type CatalogProductMetadata = {
   badge?: string;
   mockupStatus: "CALIBRATED";
   activePrintAreaIds: string[];
-  printExclusions: Record<string, Array<{ id: string; name: string; x: number; y: number; width: number; height: number; radius?: number }>>;
-  printAreaShapes: Record<string, "RECTANGLE" | "ROUNDED" | "CIRCLE">;
+  printExclusions: Record<string, Array<{ id: string; name: string; x: number; y: number; width: number; height: number } & MaskGeometry>>;
+  printAreaShapes: Record<string, MaskGeometry>;
   readyMade: boolean;
   designTheme?: string;
   designTags: string[];

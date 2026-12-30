@@ -2,10 +2,12 @@
 
 import Konva from "konva";
 import NextImage from "next/image";
-import { Ellipse, Group, Image as KonvaImage, Layer, Rect, Stage, Text, Transformer } from "react-konva";
+import { Group, Image as KonvaImage, Layer, Path, Stage, Text, Transformer } from "react-konva";
 import { AlignCenter, BringToFront, Copy, Frame, ImagePlus, Layers3, Minus, MousePointer2, Palette, Plus, Redo2, RotateCcw, SendToBack, Sparkles, Trash2, Type, Undo2 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { PrintAreaView, ProductView } from "@/src/modules/catalog/domain/catalog";
+import { designCanvasSize } from "@/src/modules/customization/domain/print-layout";
+import { maskPath, scaleMask } from "@/src/modules/catalog/domain/print-mask";
 import type { CustomizationSpec } from "@/src/modules/customization/domain/customization";
 
 type EditorElement =
@@ -16,7 +18,7 @@ type SampleTemplate = { id: string; name: string; preview: string; content: stri
 
 type EditorSnapshot = {
   elements: CustomizationSpec["elements"];
-  previewDataUrl: string;
+  previewDataUrl?: string;
   width: number;
   height: number;
 };
@@ -39,10 +41,6 @@ function historyReducer(state: HistoryState, action: HistoryAction): HistoryStat
   const next = action.update(state.present);
   if (next === state.present) return state;
   return { past: [...state.past, state.present].slice(-50), present: next, future: [] };
-}
-
-function escapeXml(value: string): string {
-  return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&apos;");
 }
 
 function persistedElements(elements: readonly EditorElement[]): CustomizationSpec["elements"] {
@@ -97,26 +95,60 @@ function localImageSize(sourceUrl: string): Promise<{ width: number; height: num
   });
 }
 
-function EditorImage({ element, selected, onSelect, onChange, bounds }: { element: Extract<EditorElement, { type: "IMAGE" }>; selected: boolean; onSelect: () => void; onChange: (updates: Partial<EditorElement>) => void; bounds: { x: number; y: number; width: number; height: number } }) {
+function EditorImage({ element, selected, onSelect, onChange, onSelectedNode }: { element: Extract<EditorElement, { type: "IMAGE" }>; selected: boolean; onSelect: () => void; onChange: (updates: Partial<EditorElement>) => void; onSelectedNode: (node: Konva.Node)=>void }) {
   const image = useHtmlImage(element.sourceUrl);
   const nodeRef = useRef<Konva.Image>(null);
-  const transformerRef = useRef<Konva.Transformer>(null);
-  useEffect(() => { if (selected && image && nodeRef.current && transformerRef.current) { transformerRef.current.nodes([nodeRef.current]); transformerRef.current.getLayer()?.batchDraw(); } }, [image, selected]);
-  return <>{image && <KonvaImage ref={nodeRef} image={image} {...element} draggable dragBoundFunc={(position) => ({ x: Math.max(bounds.x, Math.min(bounds.x + bounds.width - 20, position.x)), y: Math.max(bounds.y, Math.min(bounds.y + bounds.height - 20, position.y)) })} onClick={onSelect} onTap={onSelect} onDragEnd={(event) => onChange({ x: event.target.x(), y: event.target.y() })} onTransformEnd={() => { const node = nodeRef.current; if (node) onChange({ x: node.x(), y: node.y(), scaleX: Math.max(.1, node.scaleX()), scaleY: Math.max(.1, node.scaleY()), rotation: node.rotation() }); }} />}{selected && <Transformer ref={transformerRef} rotateEnabled flipEnabled={false} anchorSize={20} borderStrokeWidth={2} rotateAnchorOffset={32} boundBoxFunc={(oldBox, newBox) => newBox.width < 25 || newBox.height < 25 ? oldBox : newBox} />}</>;
+  useEffect(() => { if (selected && image && nodeRef.current) onSelectedNode(nodeRef.current); }, [image, selected, onSelectedNode]);
+  return <>{image && <KonvaImage ref={nodeRef} image={image} {...element} draggable onClick={onSelect} onTap={onSelect} onDragEnd={(event) => onChange({ x: event.target.x(), y: event.target.y() })} onTransformEnd={() => { const node = nodeRef.current; if (node) onChange({ x: node.x(), y: node.y(), scaleX: Math.max(.1, node.scaleX()), scaleY: Math.max(.1, node.scaleY()), rotation: node.rotation() }); }} />}</>;
 }
 
-function EditorText({ element, selected, onSelect, onChange, bounds }: { element: Extract<EditorElement, { type: "TEXT" }>; selected: boolean; onSelect: () => void; onChange: (updates: Partial<EditorElement>) => void; bounds: { x: number; y: number; width: number; height: number } }) {
+function EditorText({ element, selected, onSelect, onChange, onSelectedNode }: { element: Extract<EditorElement, { type: "TEXT" }>; selected: boolean; onSelect: () => void; onChange: (updates: Partial<EditorElement>) => void; onSelectedNode: (node: Konva.Node)=>void }) {
   const nodeRef = useRef<Konva.Text>(null);
-  const transformerRef = useRef<Konva.Transformer>(null);
-  useEffect(() => { if (selected && nodeRef.current && transformerRef.current) { transformerRef.current.nodes([nodeRef.current]); transformerRef.current.getLayer()?.batchDraw(); } }, [selected]);
-  return <><Text ref={nodeRef} {...element} fontSize={30} fontStyle="bold" verticalAlign="middle" draggable dragBoundFunc={(position) => ({ x: Math.max(bounds.x, Math.min(bounds.x + bounds.width - 20, position.x)), y: Math.max(bounds.y, Math.min(bounds.y + bounds.height - 20, position.y)) })} onClick={onSelect} onTap={onSelect} onDragEnd={(event) => onChange({ x: event.target.x(), y: event.target.y() })} onTransformEnd={() => { const node = nodeRef.current; if (node) onChange({ x: node.x(), y: node.y(), scaleX: Math.max(.1, node.scaleX()), scaleY: Math.max(.1, node.scaleY()), rotation: node.rotation() }); }} />{selected && <Transformer ref={transformerRef} flipEnabled={false} anchorSize={20} borderStrokeWidth={2} rotateAnchorOffset={32} />}</>;
+  useEffect(() => { if (selected && nodeRef.current) onSelectedNode(nodeRef.current); }, [selected, onSelectedNode]);
+  return <><Text ref={nodeRef} {...element} text={element.content} fontSize={30} fontStyle="bold" verticalAlign="middle" draggable onClick={onSelect} onTap={onSelect} onDragEnd={(event) => onChange({ x: event.target.x(), y: event.target.y() })} onTransformEnd={() => { const node = nodeRef.current; if (node) onChange({ x: node.x(), y: node.y(), scaleX: Math.max(.1, node.scaleX()), scaleY: Math.max(.1, node.scaleY()), rotation: node.rotation() }); }} /></>;
 }
 
+// Nested intersections subtract the union of holes, even when they overlap.
+function MaskGroups({clips,children}:{clips:Path2D[];children:ReactNode}) {
+  return clips.reduceRight<ReactNode>((inner,path,index)=><Group clipFunc={()=>[path,index===0?"nonzero":"evenodd"]}>{inner}</Group>,children);
+}
+function loadPreviewImage(src:string):Promise<HTMLImageElement>{return new Promise((resolve,reject)=>{const image=new window.Image();image.crossOrigin="anonymous";image.onload=()=>resolve(image);image.onerror=reject;image.src=src;});}
+async function renderPreview({elements,area,product,variantColor,width,height,maskClips,getImage}:{elements:EditorElement[];area:PrintAreaView;product:ProductView;variantColor?:string;width:number;height:number;maskClips:Path2D[];getImage:(src:string)=>Promise<HTMLImageElement>}){
+  const canvas=document.createElement("canvas"); const factor=Math.min(1,480/Math.max(width,height)); canvas.width=Math.max(1,Math.round(width*factor));canvas.height=Math.max(1,Math.round(height*factor));
+  const ctx=canvas.getContext("2d");if(!ctx)return "";
+  ctx.scale(factor,factor);ctx.fillStyle="#f5f3f7";ctx.fillRect(0,0,width,height);
+  const base=await getImage(area.mockupImageUrl??product.imageUrl);
+  ctx.save();if(area.mirrorMockup){ctx.translate(width,0);ctx.scale(-1,1);}ctx.drawImage(base,0,0,width,height);ctx.restore();
+  // Tint transparent textile silhouettes just like the live preview.
+  if(product.categorySlug==="textiles"&&variantColor){const tint=document.createElement("canvas");tint.width=canvas.width;tint.height=canvas.height;const t=tint.getContext("2d");if(t){t.scale(factor,factor);if(area.mirrorMockup){t.translate(width,0);t.scale(-1,1);}t.drawImage(base,0,0,width,height);t.globalCompositeOperation="source-in";t.fillStyle=variantColor;t.fillRect(0,0,width,height);ctx.globalAlpha=.65;ctx.drawImage(tint,0,0,width,height);ctx.globalAlpha=1;}}
+  for (const [index,path] of maskClips.entries()) ctx.clip(path,index===0?"nonzero":"evenodd");
+  for(const element of elements.filter(e=>e.printAreaId===area.id).sort((a,b)=>a.layerIndex-b.layerIndex)){
+    ctx.save();ctx.translate(element.x,element.y);ctx.rotate(element.rotation*Math.PI/180);ctx.scale(element.scaleX,element.scaleY);
+    if(element.type==="IMAGE"){try{ctx.drawImage(await getImage(element.sourceUrl),0,0,element.width,element.height);}catch{/* unavailable image: original remains attached */}}
+    else {const text=new Konva.Text({text:element.content,width:element.width,height:element.height,fontSize:30,fontFamily:element.fontFamily,fontStyle:"bold",fill:element.fill,align:element.align,verticalAlign:"middle"});ctx.drawImage(text.toCanvas({pixelRatio:Math.min(1,Math.sqrt(1_000_000/(element.width*element.height)))}),0,0,element.width,element.height);text.destroy();}
+    ctx.restore();
+  }
+  return canvas.toDataURL("image/jpeg",.8);
+}
 export default function DesignEditor({ product, area, variantColor, initialElements = [], draftKey, previewOnly = false, onChange }: { product: ProductView; area: PrintAreaView; variantColor?: string; initialElements?: CustomizationSpec["elements"]; draftKey: string; previewOnly?: boolean; onChange: (snapshot: EditorSnapshot) => void }) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const localObjectUrls = useRef<string[]>([]);
-  const [width, setWidth] = useState(600);
-  const height = Math.round(width * 1.125);
+  const previewImages=useRef(new Map<string,Promise<HTMLImageElement>>());
+  const getPreviewImage=useCallback((src:string)=>{
+    const cache=previewImages.current;
+    const existing=cache.get(src);if(existing)return existing;
+    if(cache.size>=16)cache.delete(cache.keys().next().value!);
+    const pending=loadPreviewImage(src).catch(error=>{cache.delete(src);throw error;});
+    cache.set(src,pending);return pending;
+  },[]);
+  const [availableWidth, setAvailableWidth] = useState(600);
+  const {width,height}=designCanvasSize(area);
+  const stageScale = Math.min(1, availableWidth / width);
+  const transformerRef = useRef<Konva.Transformer>(null);
+  const attachTransformer = useCallback((node: Konva.Node) => {
+    transformerRef.current?.nodes([node]);
+    transformerRef.current?.getLayer()?.batchDraw();
+  }, []);
   const [history, dispatchHistory] = useReducer(historyReducer, undefined, (): HistoryState => {
     if (initialElements.length) return { past: [], present: hydrateElements(initialElements), future: [] };
     try {
@@ -144,7 +176,7 @@ export default function DesignEditor({ product, area, variantColor, initialEleme
 
   useEffect(() => {
     if (!wrapRef.current) return;
-    const observer = new ResizeObserver(([entry]) => { if (entry) setWidth(Math.min(600, Math.floor(entry.contentRect.width))); });
+    const observer = new ResizeObserver(([entry]) => { if (entry) setAvailableWidth(Math.max(1,Math.min(600, Math.floor(entry.contentRect.width)))); });
     observer.observe(wrapRef.current);
     return () => observer.disconnect();
   }, []);
@@ -152,56 +184,24 @@ export default function DesignEditor({ product, area, variantColor, initialEleme
     for (const sourceUrl of localObjectUrls.current) URL.revokeObjectURL(sourceUrl);
   }, []);
   const areaRect = useMemo(() => ({ x: (area.x / 100) * width, y: (area.y / 100) * height, width: (area.width / 100) * width, height: (area.height / 100) * height }), [area, width, height]);
-  const movementBounds = useMemo(() => area.allowOverflow ? { x: 0, y: 0, width, height } : areaRect, [area.allowOverflow, areaRect, height, width]);
-  const exclusionRects = useMemo(() => (area.exclusions ?? []).map((exclusion) => ({
-    ...exclusion,
-    x: (exclusion.x / 100) * width,
-    y: (exclusion.y / 100) * height,
-    width: (exclusion.width / 100) * width,
-    height: (exclusion.height / 100) * height,
-    cornerRadius: ((exclusion.radius ?? 0) / 100) * width,
-  })), [area.exclusions, width, height]);
-  const tracePrintableArea = useCallback((context: Konva.Context | CanvasRenderingContext2D) => {
-    context.beginPath();
-    if (area.shape === "CIRCLE") context.ellipse(areaRect.x + areaRect.width / 2, areaRect.y + areaRect.height / 2, areaRect.width / 2, areaRect.height / 2, 0, 0, Math.PI * 2);
-    else if (area.shape === "ROUNDED") context.roundRect(areaRect.x, areaRect.y, areaRect.width, areaRect.height, Math.min(24, areaRect.width / 5, areaRect.height / 5));
-    else context.rect(areaRect.x, areaRect.y, areaRect.width, areaRect.height);
-  }, [area.shape, areaRect]);
-  const clipPrintableArea = useMemo(() => (context: Konva.Context) => {
-    tracePrintableArea(context);
-    for (const exclusion of exclusionRects) {
-      context.moveTo(exclusion.x, exclusion.y);
-      context.lineTo(exclusion.x, exclusion.y + exclusion.height);
-      context.lineTo(exclusion.x + exclusion.width, exclusion.y + exclusion.height);
-      context.lineTo(exclusion.x + exclusion.width, exclusion.y);
-      context.closePath();
-    }
-    return ["evenodd"] as [CanvasFillRule];
-  }, [exclusionRects, tracePrintableArea]);
-
-  const createPreview = useCallback((cleanElements: CustomizationSpec["elements"]) => {
-    const mockup = new URL(area.mockupImageUrl ?? product.imageUrl, window.location.origin).toString();
-    const clipId = `print-${product.id.replaceAll(/[^a-zA-Z0-9_-]/g, "")}`;
-    const clipShape = area.shape === "CIRCLE" ? `<ellipse cx="${areaRect.x + areaRect.width / 2}" cy="${areaRect.y + areaRect.height / 2}" rx="${areaRect.width / 2}" ry="${areaRect.height / 2}"/>` : area.shape === "ROUNDED" ? `<rect x="${areaRect.x}" y="${areaRect.y}" width="${areaRect.width}" height="${areaRect.height}" rx="${Math.min(24, areaRect.width / 5, areaRect.height / 5)}"/>` : `<rect x="${areaRect.x}" y="${areaRect.y}" width="${areaRect.width}" height="${areaRect.height}"/>`;
-    const layers = cleanElements.filter((element) => element.printAreaId === area.id).sort((a, b) => a.layerIndex - b.layerIndex).map((element) => {
-      const transform = `translate(${element.x} ${element.y}) rotate(${element.rotation}) scale(${element.scaleX} ${element.scaleY})`;
-      if (element.type === "IMAGE") {
-        const source = new URL(`/api/uploads/${encodeURIComponent(element.assetId)}`, window.location.origin).toString();
-        return `<image href="${escapeXml(source)}" width="${element.width}" height="${element.height}" transform="${transform}" preserveAspectRatio="none"/>`;
-      }
-      const lines = element.content.split("\n");
-      const tspans = lines.map((line, index) => `<tspan x="${element.width / 2}" dy="${index ? 32 : 0}">${escapeXml(line)}</tspan>`).join("");
-      return `<g transform="${transform}"><text x="${element.width / 2}" y="${Math.max(30, element.height / 2)}" text-anchor="middle" dominant-baseline="middle" font-family="${escapeXml(element.fontFamily)}" font-size="30" font-weight="700" fill="${element.fill}">${tspans}</text></g>`;
-    }).join("");
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><defs><clipPath id="${clipId}">${clipShape}</clipPath></defs><image href="${escapeXml(mockup)}" width="${width}" height="${height}" preserveAspectRatio="xMidYMid slice"/><g clip-path="url(#${clipId})" opacity=".96">${layers}</g></svg>`;
-    return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-  }, [area.id, area.mockupImageUrl, area.shape, areaRect, height, product.id, product.imageUrl, width]);
-
-  useEffect(() => {
-    const clean = persistedElements(elements);
-    window.localStorage.setItem(draftKey, JSON.stringify({ elements: clean, updatedAt: new Date().toISOString() }));
-    onChange({ elements: clean, previewDataUrl: createPreview(clean), width, height });
-  }, [createPreview, draftKey, elements, height, onChange, width]);
+  const printableMask = useMemo(()=>({...area,...areaRect}),[area,areaRect]);
+  const exclusionRects = useMemo(() => (area.exclusions ?? []).map(exclusion=>scaleMask(exclusion,width,height)), [area.exclusions,width,height]);
+  const maskClips = useMemo(()=>{
+    const whole = maskPath({x:0,y:0,width,height});
+    const outer = new Path2D(area.allowOverflow && (!area.shape || area.shape==="RECTANGLE") ? whole : maskPath(printableMask));
+    const holes = exclusionRects.map(exclusion=>new Path2D(whole+" "+maskPath(exclusion)));
+    return [outer,...holes];
+  },[area.allowOverflow,area.shape,printableMask,exclusionRects,width,height]);
+  useEffect(()=>{
+    const clean=persistedElements(elements);
+    try { window.localStorage.setItem(draftKey, JSON.stringify({elements:clean,updatedAt:new Date().toISOString()})); } catch { /* storage quota must not block design */ }
+    let cancelled=false;
+    onChange({elements:clean,previewDataUrl:undefined,width,height});
+    const timer=setTimeout(()=>void renderPreview({elements,area,product,variantColor,width,height,maskClips,getImage:getPreviewImage}).then(previewDataUrl=>{
+      if(!cancelled) onChange({elements:clean,previewDataUrl:previewDataUrl||undefined,width,height});
+    }).catch(()=>{ /* retain design and original uploaded file even if preview fails */ }),180);
+    return ()=>{cancelled=true;clearTimeout(timer);};
+  },[elements,draftKey,onChange,width,height,area,product,variantColor,maskClips,getPreviewImage]);
   function addText() {
     const id = crypto.randomUUID();
     applyElements((current) => [...current, { id, type: "TEXT", printAreaId: area.id, x: areaRect.x + 16, y: areaRect.y + areaRect.height / 2 - 25, width: Math.max(100, areaRect.width - 32), height: 55, scaleX: 1, scaleY: 1, rotation: 0, layerIndex: current.length, content: text || "TU IDEA", fontFamily: font, fill, align: "center" }]);
@@ -250,7 +250,7 @@ export default function DesignEditor({ product, area, variantColor, initialEleme
     const selected = elements.find((element) => element.id === selectedId && element.printAreaId === area.id); if (!selected) return;
     const horizontal = areaRect.width / selected.width; const vertical = areaRect.height / selected.height;
     const scale = Math.min(12, Math.max(.1, mode === "contain" ? Math.min(horizontal, vertical) : Math.max(horizontal, vertical)));
-    updateElement(selected.id, { scaleX: scale, scaleY: scale, x: areaRect.x + (areaRect.width - selected.width * scale) / 2, y: areaRect.y + (areaRect.height - selected.height * scale) / 2 });
+    updateElement(selected.id, { scaleX: scale, scaleY: scale, rotation:0, x: areaRect.x + (areaRect.width - selected.width * scale) / 2, y: areaRect.y + (areaRect.height - selected.height * scale) / 2 });
   }
   function applySample(template: SampleTemplate) {
     const id = crypto.randomUUID(); const width = Math.max(90, areaRect.width * .82); const height = Math.min(120, Math.max(65, areaRect.height * .28));
@@ -273,16 +273,17 @@ export default function DesignEditor({ product, area, variantColor, initialEleme
   const layerTools = <div className="layer-tools"><button type="button" onClick={() => dispatchHistory({ type: "UNDO" })} disabled={!history.past.length} title="Deshacer"><Undo2 size={17} /></button><button type="button" onClick={() => dispatchHistory({ type: "REDO" })} disabled={!history.future.length} title="Rehacer"><Redo2 size={17} /></button><button type="button" onClick={duplicateSelected} disabled={!selectedElement} title="Duplicar"><Copy size={17} /></button><button type="button" onClick={centerSelected} disabled={!selectedElement} title="Centrar"><AlignCenter size={17} /></button><button type="button" onClick={() => moveLayer("front")} disabled={!selectedElement} title="Traer al frente"><BringToFront size={17} /></button><button type="button" onClick={() => moveLayer("back")} disabled={!selectedElement} title="Enviar atrás"><SendToBack size={17} /></button><button type="button" onClick={() => selectedElement && updateElement(selectedElement.id, { rotation: 0, scaleX: 1, scaleY: 1 })} disabled={!selectedElement} title="Restablecer transformación"><RotateCcw size={17} /></button><button type="button" className="danger-tool" onClick={removeSelected} disabled={!selectedElement} title="Eliminar"><Trash2 size={17} /></button></div>;
   const canvas = <>
     {uploadError && <p className="inline-alert" role="alert">{uploadError}</p>}
-    <div className={`canvas-shell${isColorableTextile ? " textile-canvas" : ""}${isDrinkware ? " drinkware-canvas" : ""}`} ref={wrapRef}>
+    <div className={`canvas-shell${isColorableTextile ? " textile-canvas" : ""}${isDrinkware ? " drinkware-canvas" : ""}`} ref={wrapRef} style={{aspectRatio:`${width}/${height}`,maxWidth:width}}>
       <NextImage className={area.mirrorMockup ? "mockup-mirrored" : undefined} src={area.mockupImageUrl ?? product.imageUrl} alt={`Mockup de ${product.name}, ${area.name}`} fill sizes="(max-width: 940px) 100vw, 600px" priority />
       {textileColorStyle && <span className="textile-color-layer" style={textileColorStyle} aria-hidden="true" />}
-      <Stage width={width} height={height} className="konva-stage" onMouseDown={(event) => { if (event.target === event.target.getStage()) setSelectedId(null); }} onTouchStart={(event) => { if (event.target === event.target.getStage()) setSelectedId(null); }}>
+      <Stage width={Math.round(width*stageScale)} height={Math.round(height*stageScale)} scaleX={stageScale} scaleY={stageScale} className="konva-stage" onMouseDown={(event) => { if (event.target === event.target.getStage()) setSelectedId(null); }} onTouchStart={(event) => { if (event.target === event.target.getStage()) setSelectedId(null); }}>
         <Layer listening={false}>
-          {area.shape === "CIRCLE" ? <Ellipse x={areaRect.x + areaRect.width / 2} y={areaRect.y + areaRect.height / 2} radiusX={areaRect.width / 2} radiusY={areaRect.height / 2} fill="rgba(128,109,240,.06)" stroke="#806df0" strokeWidth={2} dash={[10, 8]} /> : <Rect {...areaRect} cornerRadius={area.shape === "ROUNDED" ? Math.min(24, areaRect.width / 5, areaRect.height / 5) : 0} fill="rgba(128,109,240,.06)" stroke="#806df0" strokeWidth={2} dash={[10, 8]} />}
-          {exclusionRects.map((exclusion) => <Rect key={exclusion.id} {...exclusion} fill="rgba(255,86,116,.13)" stroke="#ff5674" strokeWidth={2} dash={[6, 5]} />)}
+          {<Path data={maskPath(printableMask)} fill="rgba(128,109,240,.06)" stroke="#806df0" strokeWidth={2} dash={[10,8]}/>}
+          {exclusionRects.map(exclusion=><Path key={exclusion.id} data={maskPath(exclusion)} stroke="#ff5674" strokeWidth={2} dash={[6,5]}/>)}
         </Layer>
         <Layer>
-          <Group clipFunc={area.allowOverflow ? undefined : clipPrintableArea}>{visible.map((element) => element.type === "IMAGE" ? <EditorImage key={element.id} element={element} selected={selectedId === element.id} onSelect={() => setSelectedId(element.id)} onChange={(updates) => updateElement(element.id, updates)} bounds={movementBounds} /> : <EditorText key={element.id} element={element} selected={selectedId === element.id} onSelect={() => setSelectedId(element.id)} onChange={(updates) => updateElement(element.id, updates)} bounds={movementBounds} />)}</Group>
+          <MaskGroups clips={maskClips}>{visible.map(element=>element.type==="IMAGE"?<EditorImage key={element.id} element={element} selected={selectedId===element.id} onSelectedNode={attachTransformer} onSelect={()=>setSelectedId(element.id)} onChange={updates=>updateElement(element.id,updates)}/>:<EditorText key={element.id} element={element} selected={selectedId===element.id} onSelectedNode={attachTransformer} onSelect={()=>setSelectedId(element.id)} onChange={updates=>updateElement(element.id,updates)}/>)}</MaskGroups>
+          {selectedElement&&<Transformer key={selectedElement.id} ref={transformerRef} rotateEnabled flipEnabled={false} anchorSize={16} borderStrokeWidth={2} rotateAnchorOffset={28} boundBoxFunc={(oldBox,newBox)=>newBox.width<10||newBox.height<10?oldBox:newBox}/>}
         </Layer>
       </Stage>
       <span className="print-area-label">{isDrinkware ? "Área de impresión frontal" : area.name} · {area.shape === "CIRCLE" ? "circular · " : area.shape === "ROUNDED" ? "redondeada · " : ""}{area.realWidthCm} × {area.realHeightCm} cm{area.allowOverflow ? " · edición libre" : ""}{exclusionRects.length ? " · zona protegida" : ""}</span>
@@ -308,7 +309,7 @@ export default function DesignEditor({ product, area, variantColor, initialEleme
         </section>
         <div className="case-canvas-column">{canvas}</div>
       </div>
-      <p className="editor-hint">El borde morado marca el área imprimible y la zona rosada protege la cámara. La vista es una prueba; producción conserva el archivo original.</p>
+      <p className="editor-hint">El borde morado es la máscara de impresión; las zonas rosadas quedan sin diseño. Puedes mover y escalar la foto detrás de la máscara. La vista es una prueba; producción conserva el archivo original.</p>
     </div>
   );
 
@@ -320,11 +321,12 @@ export default function DesignEditor({ product, area, variantColor, initialEleme
         <label className={uploading ? "tool-button disabled" : "tool-button"}><ImagePlus size={18} /><span>{uploading ? "Subiendo…" : "Imagen"}</span><input type="file" accept=".png,.jpg,.jpeg,.webp,.svg,image/png,image/jpeg,image/webp,image/svg+xml" disabled={uploading} onChange={(event) => void uploadImage(event.target.files?.[0])} /></label>
         {layerTools}
       </div>
+      {visible.length>0&&<label className="mask-layer-select">Elemento<select value={selectedId??""} onChange={event=>setSelectedId(event.target.value||null)}><option value="">Selecciona una capa</option>{visible.map((e,i)=><option key={e.id} value={e.id}>{e.type==="IMAGE"?`Imagen ${i+1}`:e.content}</option>)}</select></label>}
       {selectedTextEditor}
       {scaleControl}
       {fitControls}
       {canvas}
-      <p className="editor-hint">{isDrinkware ? "Esta es una vista frontal simple: arrastra la foto y usa los puntos blancos para decidir exactamente qué parte cubre el área morada. No es una simulación 3D." : <>Arrastra la imagen y usa los puntos blancos de las esquinas para ampliarla, reducirla o girarla. {area.allowOverflow ? "Puedes extenderla fuera del borde morado y ajustarla sobre toda la prenda." : "El borde morado indica el área imprimible."} Las zonas rosadas están protegidas. Tu avance se guarda automáticamente y producción utiliza tu archivo original.</>}</p>
+      <p className="editor-hint">{isDrinkware ? "Esta es una vista frontal simple: arrastra la foto y usa los puntos blancos para decidir exactamente qué parte cubre el área morada. No es una simulación 3D." : <>Arrastra la imagen y usa los puntos blancos de las esquinas para ampliarla, reducirla o girarla. {area.allowOverflow && (!area.shape || area.shape==="RECTANGLE") ? "Puedes extenderla fuera del borde morado, sin tapar las zonas protegidas." : "El borde morado indica el área imprimible."} Las zonas rosadas quedan sin impresión. Tu avance se guarda automáticamente y producción utiliza tu archivo original.</>}</p>
     </div>
   );
 }
