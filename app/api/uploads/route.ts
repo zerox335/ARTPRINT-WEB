@@ -1,10 +1,9 @@
 import { guestAssetHash } from "@/src/modules/files/application/asset-access";
 import { randomUUID } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
-import { prisma } from "@/src/infrastructure/database/prisma";
 import { UploadValidationError, validateUploadedImage } from "@/src/modules/files/domain/file-validation";
 import { normalizeCatalogImage } from "@/src/modules/files/domain/catalog-image";
-import { objectStorage } from "@/src/modules/files/infrastructure/storage";
+import { saveUpload, ReserveFull } from "@/src/modules/files/infrastructure/image-reserve";
 import { currentUser } from "@/src/modules/identity/infrastructure/session";
 import { env } from "@/src/shared/env";
 import { apiError, assertRateLimit, assertSameOrigin, clientKey } from "@/src/shared/http";
@@ -43,12 +42,10 @@ export async function POST(request: NextRequest) {
     const user = admin ?? await currentUser();
     const guestTokenHash = user ? undefined : await guestAssetHash(true);
     const key = `originals/${validated.sha256.slice(0, 2)}/${validated.sha256}-${randomUUID()}${validated.extension}`;
-    await objectStorage().put({ key, bytes: validated.bytes, contentType: validated.mimeType, metadata: { sha256: validated.sha256 } });
-    const asset = await prisma.uploadedAsset.create({
-      data: { userId: user?.id, guestTokenHash, storageKey: key, originalName: file.name.slice(0, 255), mimeType: validated.mimeType, sizeBytes: validated.sizeBytes, widthPx: validated.widthPx, heightPx: validated.heightPx, sha256: validated.sha256, status: "READY" },
-    });
+    const asset = await saveUpload({ userId: user?.id, guestTokenHash, storageKey: key, originalName: file.name.slice(0, 255), mimeType: validated.mimeType, sizeBytes: validated.sizeBytes, widthPx: validated.widthPx, heightPx: validated.heightPx, sha256: validated.sha256, status: "READY" }, validated.bytes, catalogUpload);
     return NextResponse.json({ asset: { id: asset.id, url: `/api/uploads/${asset.id}`, mimeType: asset.mimeType, width: asset.widthPx, height: asset.heightPx } }, { status: 201 });
   } catch (error) {
+    if (error instanceof ReserveFull) return NextResponse.json({ error: "RESERVE_FULL", message: "El almacenamiento de respaldo está lleno. Contacta con ArtPrint para enviar tu imagen por WhatsApp." }, { status: 503 });
     if (error instanceof UploadValidationError) return NextResponse.json({ error: "INVALID_IMAGE", message: error.message }, { status: 400 });
     return apiError(error);
   }

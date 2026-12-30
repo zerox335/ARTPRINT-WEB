@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/src/infrastructure/database/prisma";
-import { objectStorage } from "@/src/modules/files/infrastructure/storage";
+import { readUpload } from "@/src/modules/files/infrastructure/image-reserve";
 import { currentUser } from "@/src/modules/identity/infrastructure/session";
 import { isPublicCatalogAsset } from "@/src/modules/files/application/public-catalog-asset";
 import { guestAssetHash, ownsAsset } from "@/src/modules/files/application/asset-access";
@@ -19,7 +19,7 @@ export async function GET(_: Request, context: { params: Promise<{ id: string }>
       if (!proof) return missing();
     }
   }
-  const object = await objectStorage().get(asset.storageKey);
+  const object = await readUpload(asset);
   if (!object) return missing();
   return new NextResponse(object.bytes as BodyInit, {
     headers: { "Content-Type": object.contentType, "Content-Disposition": "inline", "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox" },

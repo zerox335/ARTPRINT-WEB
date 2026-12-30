@@ -44,17 +44,17 @@ export class S3ObjectStorage implements ObjectStorage {
   constructor() {
     if (!env.S3_BUCKET || !env.S3_ACCESS_KEY_ID || !env.S3_SECRET_ACCESS_KEY) throw new Error("S3 storage is not configured");
     this.client = new S3Client({
-      endpoint: env.S3_ENDPOINT,
+      endpoint: env.S3_ENDPOINT?.trim().replace(/\/+$/, ""),
       ...(this.supabaseEndpoint ? { requestChecksumCalculation: "WHEN_REQUIRED", responseChecksumValidation: "WHEN_REQUIRED" } as const : {}),
-      region: env.S3_REGION,
+      region: env.S3_REGION.trim(),
       forcePathStyle: env.S3_FORCE_PATH_STYLE === "true",
-      credentials: { accessKeyId: env.S3_ACCESS_KEY_ID, secretAccessKey: env.S3_SECRET_ACCESS_KEY },
+      credentials: { accessKeyId: env.S3_ACCESS_KEY_ID.trim(), secretAccessKey: env.S3_SECRET_ACCESS_KEY.trim() },
     });
   }
 
   async put(input: StoreObjectInput): Promise<StoredObject> {
     const response = await this.client.send(new PutObjectCommand({
-      Bucket: env.S3_BUCKET,
+      Bucket: env.S3_BUCKET?.trim(),
       Key: input.key,
       Body: input.bytes,
       ContentType: input.contentType,
@@ -66,7 +66,7 @@ export class S3ObjectStorage implements ObjectStorage {
 
   async get(key: string) {
     try {
-      const response = await this.client.send(new GetObjectCommand({ Bucket: env.S3_BUCKET, Key: key }));
+      const response = await this.client.send(new GetObjectCommand({ Bucket: env.S3_BUCKET?.trim(), Key: key }));
       if (!response.Body) return null;
       return { bytes: await response.Body.transformToByteArray(), contentType: response.ContentType ?? "application/octet-stream" };
     } catch (error) {

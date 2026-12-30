@@ -30,3 +30,22 @@ volver a subirlos; activar S3 no recupera objetos que desaparecieron.
 Documentación:
 - https://supabase.com/docs/guides/storage/s3/authentication
 - https://vercel.com/docs/functions/limitations
+
+## Respaldo ante errores de autenticación
+
+Si S3 devuelve InvalidAccessKeyId o SignatureDoesNotMatch, la carga nueva pasa
+a PostgreSQL (esquema artprint_private, migración 20261230150000). Se conserva
+la autorización de cada archivo. El límite acumulado es de 48 MiB para catálogo
+y 16 MiB para otras cargas. No se borran imágenes al llenarse. La reserva ocupa
+espacio de base de datos y no sincroniza automáticamente los archivos con S3.
+Las lecturas usan el prefijo reserve/ incluso si se recupera S3.
+
+En Logs de Vercel, S3_AUTH_FAILED_USING_RESERVE indica que debe revisarse el
+par de credenciales de la misma clave S3, región y endpoint del mismo proyecto.
+Después de corregir la configuración en Production, desplegar y comprobar que
+una carga nueva devuelve 201 sin ese aviso y aparece en el bucket. Los objetos
+antiguos guardados solo en S3 requieren acceso a ese servicio.
+
+El QR Bre-B se muestra solo en pedidos Nequi pendientes con la llave 3105880340.
+Si cambia el titular o el número, revisar el QR antes de volver a habilitarlo.
+El administrador debe comprobar el abono real antes de confirmar el pedido.
