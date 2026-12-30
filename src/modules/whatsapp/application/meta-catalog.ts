@@ -20,7 +20,7 @@ export function metaCatalogCsv(products: ProductView[], appUrl: string, modifier
       if (!Number.isSafeInteger(price) || price <= 0) continue;
       const url = new URL(`/productos/${encodeURIComponent(product.slug)}`, base);
       url.searchParams.set("variant", variant.id);
-      rows.push([variant.sku, `${product.name} - ${variant.name}`.slice(0, 150), product.description.slice(0, 5000), variant.available ? "in stock" : "out of stock", "new", `${price}.00 COP`, url.href, image.href, "ArtPrint", product.id]);
+      rows.push([variant.sku, `${product.name} - ${variant.name}`.slice(0, 150), product.description.slice(0, 5000), variant.available ? "in stock" : "out of stock", "new", `${price}.00 COP`, url.href, image.href, "Art Print Barranca", product.id]);
     }
   }
   return rows.map((row) => row.map(csvField).join(",")).join("\r\n") + "\r\n";

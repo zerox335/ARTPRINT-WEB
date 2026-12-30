@@ -59,6 +59,9 @@ function NumberField({ label, value, suffix = "%", min = 0, max = 100, onChange 
 
 export function CatalogProductEditor({ initial, categories }: { initial: AdminProductEditorData; categories: Array<{ id: string; name: string }> }) {
   const router = useRouter();
+  const [status, setStatus] = useState(initial.status);
+  const [price, setPrice] = useState(String(initial.basePrice || ""));
+  const [savedSlug, setSavedSlug] = useState("");
   const [productType,setProductType]=useState(initial.productType);
   const [gallery, setGallery] = useState(initial.gallery);
   const [variants, setVariants] = useState(initial.variants);
@@ -91,7 +94,7 @@ export function CatalogProductEditor({ initial, categories }: { initial: AdminPr
       const response = await fetch(`/api/admin/products/${encodeURIComponent(initial.id)}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
       const body = await response.json() as { product?: { slug: string }; message?: string; issues?: Array<{ path: string; message: string }> };
       if (!response.ok || !body.product) throw new Error(body.issues?.[0] ? `${body.issues[0].path}: ${body.issues[0].message}` : body.message ?? "No pudimos guardar los cambios");
-      setMessage(body.message ?? "Producto actualizado"); setSaved(true); router.refresh();
+      setSavedSlug(payload.status === "ACTIVE" ? body.product.slug : ""); setMessage(body.message ?? "Producto actualizado"); setSaved(true); router.refresh();
     } catch (error) { setMessage(error instanceof Error ? error.message : "No pudimos guardar los cambios"); }
     finally { setBusy(false); }
   }
@@ -101,9 +104,17 @@ export function CatalogProductEditor({ initial, categories }: { initial: AdminPr
       <label>Tipo<select name="productType" value={productType} onChange={event=>setProductType(event.target.value as AdminProductEditorData["productType"])}><option value="TEXTILE">Camiseta o textil</option><option value="CASE">Carcasa</option><option value="DRINKWARE">Mug, vaso o termo</option><option value="ACCESSORY">Accesorio</option><option value="OTHER">Otro</option></select></label>
       <label>Nombre<input name="name" required minLength={3} defaultValue={initial.name} /></label>
 <label>Categoría<select name="categoryId" defaultValue={initial.categoryId}>{categories.map((category) => <option value={category.id} key={category.id}>{category.name}</option>)}</select></label>
-      <label>Precio de venta<input name="basePrice" type="number" min="1000" required placeholder="Ingresa tu precio en COP" defaultValue={initial.basePrice || ""} /></label><label>Costo interno<input name="costPrice" type="number" min="0" defaultValue={initial.costPrice} /></label><label>Estado<select name="status" defaultValue={initial.status}><option value="ACTIVE">Publicado</option><option value="DRAFT">Borrador</option><option value="ARCHIVED">Archivado</option></select></label><label>Tiempo de entrega<input name="leadTime" defaultValue={initial.leadTime} /></label>
+      <label>Precio de venta<input name="basePrice" type="number" min={status === "ACTIVE" ? 1000 : 0} required={status === "ACTIVE"} placeholder="Precio en COP" value={price} onChange={event=>setPrice(event.target.value)} /></label><label>Costo interno<input name="costPrice" type="number" min="0" defaultValue={initial.costPrice} /></label><label>Estado<select name="status" value={status} onChange={event=>setStatus(event.target.value as typeof status)}><option value="ACTIVE">Publicado</option><option value="DRAFT">Borrador</option><option value="ARCHIVED">Archivado</option></select></label><label>Tiempo de entrega<input name="leadTime" defaultValue={initial.leadTime} /></label>
       {productType === "CASE" && <>      <label>Marca<input name="brand" defaultValue={initial.brand} /></label><label>Serie<input name="series" defaultValue={initial.series} /></label><label>Modelo o referencia<input name="deviceModel" defaultValue={initial.deviceModel} /></label></>}
-      </div><details className="catalog-extra"><summary>Más información y clasificación opcional</summary><div className="form-grid"><label>URL del producto<input name="slug" required pattern="[a-z0-9]+(-[a-z0-9]+)*" defaultValue={initial.slug} /></label>      <label className="full-field">Descripción corta<input name="shortDescription" required minLength={10} maxLength={220} defaultValue={initial.shortDescription} /></label><label className="full-field">Descripción completa<textarea name="description" required minLength={20} rows={4} defaultValue={initial.description} /></label>
+      </div>
+      <div aria-live="polite" style={{marginBlock: 16}}>
+        <strong>{status === "ACTIVE" ? "Visible en la tienda al guardar" : "Privado · no aparece en la tienda"}</strong>
+        {Number(price) < 1000 && <p>Puedes guardar un borrador sin precio. Para publicar, ingresa al menos $1.000 COP.</p>}
+        {!variants.some(v => v.active) ? <p>Activa al menos una variante para publicar.</p> :
+          !variants.some(v => v.active && (!v.trackInventory || v.quantity > (v.reserved ?? 0))) &&
+          <p>Sin unidades disponibles. Revisa las cantidades en el paso 03 antes de vender.</p>}
+      </div>
+      <details className="catalog-extra"><summary>Descripciones para clientes, enlace y clasificación</summary><div className="form-grid"><label>URL del producto<input name="slug" required pattern="[a-z0-9]+(-[a-z0-9]+)*" defaultValue={initial.slug} /></label>      <label className="full-field">Descripción corta<input name="shortDescription" required minLength={10} maxLength={220} defaultValue={initial.shortDescription} /></label><label className="full-field">Descripción completa<textarea name="description" required minLength={20} rows={4} defaultValue={initial.description} /></label>
 {productType !== "CASE" && <>      <label>Marca<input name="brand" defaultValue={initial.brand} /></label><label>Serie<input name="series" defaultValue={initial.series} /></label><label>Modelo o referencia<input name="deviceModel" defaultValue={initial.deviceModel} /></label></>}<label>Insignia<input name="badge" defaultValue={initial.badge} /></label><label>Técnicas<input name="techniques" defaultValue={initial.techniques.join(", ")} /></label><label>Características<input name="highlights" defaultValue={initial.highlights.join(", ")} /></label>
       </div></details><div className="form-grid"><label className="check-field"><input name="featured" type="checkbox" defaultChecked={initial.featured} /> Destacar en la tienda</label><label className="check-field"><input name="customizable" type="checkbox" defaultChecked={initial.customizable} /> Permitir personalización</label>
     </div></section>
@@ -130,7 +141,7 @@ export function CatalogProductEditor({ initial, categories }: { initial: AdminPr
       </div></div></article>;
     })}</div>{!mockups.length&&<button className="button button-secondary" type="button" onClick={() => setMockups(current=>{const view=newMockup(current.length);return [...current,productType==="CASE"?{...view,name:"Posterior",view:"BACK"}:view];})}><ImagePlus size={17} /> Agregar vista</button>}</section>
 
-    <div className="builder-submit"><div>{message && <p className={saved ? "admin-success" : "inline-alert"}>{message}</p>}{saved && <Link href={`/productos/${initial.slug}`} target="_blank"><Eye size={16} /> Ver producto</Link>}</div><div><Link className="button button-secondary" href="/admin/productos">Volver</Link><button className="button button-gradient" disabled={busy}><Save size={17} /> {busy ? "Guardando…" : "Guardar todos los cambios"}</button></div></div>
+    <div className="builder-submit"><div>{message && <p className={saved ? "admin-success" : "inline-alert"}>{message}</p>}{saved && savedSlug && <Link href={`/productos/${savedSlug}`} target="_blank"><Eye size={16} /> Ver producto</Link>}</div><div><Link className="button button-secondary" href="/admin/productos">Volver</Link><button className="button button-gradient" disabled={busy}><Save size={17} /> {busy ? "Guardando…" : status === "DRAFT" ? "Guardar borrador" : status === "ACTIVE" && initial.status !== "ACTIVE" ? "Publicar en la tienda" : "Guardar cambios"}</button></div></div>
     <p className="builder-security"><Shapes size={16} /> Los cambios afectan las vistas que utilizarán los clientes nuevos. Los pedidos existentes conservan su diseño guardado.</p>
   </form>;
 }

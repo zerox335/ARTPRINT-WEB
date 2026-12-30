@@ -59,3 +59,17 @@ describe("WhatsApp replies use real catalog and quote", () => {
     expect(quote).toHaveBeenCalledWith(expect.objectContaining({ variantId: "v1", quantity: 4 }));
   });
 });
+
+it.each([
+  ["Hola", "Art Print Barranca"],
+  ["MUG-01", "café"],
+  ["MUG-01 para cumpleaños", "apodo"],
+  ["MUG-01 para mi empresa", "iniciales"],
+  ["MUG-01 para aniversario", "fecha especial"],
+])("offers a relevant sales question for %s without AI", async (text, idea) => {
+  const result = await planReply({ text, kind: "text", aiAllowed: false }, deps);
+  expect(result.text).toContain(idea);
+  expect(result.text).toContain("¿");
+  expect(classify).not.toHaveBeenCalled();
+  if (text.includes("MUG-01")) expect(result.text).toContain("60.000");
+});

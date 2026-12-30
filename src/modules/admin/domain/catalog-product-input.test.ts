@@ -53,3 +53,9 @@ describe("admin catalog product input", () => {
     if (!result.success) expect(result.error.issues.map((issue) => issue.path.join("."))).toEqual(expect.arrayContaining(["brand", "deviceModel"]));
   });
 });
+
+it("can save a draft before pricing but never publish it at zero", () => {
+  const draft = { ...validProduct, basePrice: 0, status: "DRAFT" };
+  expect(catalogProductInputSchema.safeParse(draft).success).toBe(true);
+  expect(catalogProductInputSchema.safeParse({ ...draft, status: "ACTIVE" }).success).toBe(false);
+});

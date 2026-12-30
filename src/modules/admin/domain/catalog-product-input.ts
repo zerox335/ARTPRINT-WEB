@@ -42,7 +42,7 @@ export const catalogProductInputSchema = z.object({
   productType: z.enum(["TEXTILE", "CASE", "DRINKWARE", "ACCESSORY", "OTHER"]),
   shortDescription: z.string().trim().min(10).max(220),
   description: z.string().trim().min(20).max(5000),
-  basePrice: z.number().int().min(1000).max(100_000_000),
+  basePrice: z.number().int().min(0).max(100_000_000),
   costPrice: z.number().int().min(0).max(100_000_000).optional(),
   status: z.enum(["DRAFT", "ACTIVE"]).default("ACTIVE"),
   featured: z.boolean().default(false),
@@ -72,7 +72,8 @@ export const catalogProductInputSchema = z.object({
   galleryAssetIds: z.array(z.string().min(1).max(120)).min(1).max(20),
   mockups: z.array(mockupSchema).max(8),
 }).superRefine((product, context) => {
-  if (product.basePrice + product.variant.priceModifier <= 0) context.addIssue({ code: "custom", path: ["basePrice"], message: "El precio de cada variante debe ser mayor que cero" });
+  if (product.status === "ACTIVE" && product.basePrice < 1000) context.addIssue({ code: "custom", path: ["basePrice"], message: "Para publicar, indica un precio de al menos $1.000 COP" });
+  if (product.status === "ACTIVE" && product.basePrice + product.variant.priceModifier <= 0) context.addIssue({ code: "custom", path: ["basePrice"], message: "El precio de cada variante debe ser mayor que cero" });
   if (product.customizable && product.mockups.length === 0) {
     context.addIssue({ code: "custom", path: ["mockups"], message: "Un producto personalizable necesita al menos un mockup" });
   }

@@ -56,7 +56,9 @@ export function CatalogProductBuilder({ categories, reference }: { categories: A
   const [mockups, setMockups] = useState<MockupDraft[]>(() => [reference ? {...makeMockup(0), name:"Posterior", view:"BACK"} : makeMockup(0)]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  const [createdSlug, setCreatedSlug] = useState("");
+  const [publishing, setPublishing] = useState(false);
+  const [formVersion, setFormVersion] = useState(0);
+  const [created, setCreated] = useState<{ id: string; slug: string; status: string }>();
   const [categoryId, setCategoryId] = useState(reference ? categories.find(category=>categoryMatchesType(category.name,"CASE"))?.id ?? "" : "");
   const [readyMade, setReadyMade] = useState(false);
 
@@ -69,12 +71,14 @@ export function CatalogProductBuilder({ categories, reference }: { categories: A
   }
 
   function reset() {
-    setCategoryId(""); setReadyMade(false); setName(""); setSlug(""); setSlugEdited(false); setProductType(""); setCustomizable(true); setGallery([]); setMockups([makeMockup(0)]); setMessage(""); setCreatedSlug("");
+    setPublishing(false);
+    setFormVersion(v => v + 1);
+    setCategoryId(""); setReadyMade(false); setName(""); setSlug(""); setSlugEdited(false); setProductType(""); setCustomizable(true); setGallery([]); setMockups([makeMockup(0)]); setMessage(""); setCreated(undefined);
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setBusy(true); setMessage(""); setCreatedSlug("");
+    setBusy(true); setMessage(""); setCreated(undefined);
     try {
       if (!gallery.length) throw new Error("Sube la foto de referencia del producto");
       if (customizable && mockups.some((mockup) => !mockup.asset)) throw new Error("Cada vista personalizable necesita su imagen de mockup");
@@ -136,10 +140,10 @@ export function CatalogProductBuilder({ categories, reference }: { categories: A
         })) : [],
       };
       const response = await fetch("/api/admin/products", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
-      const body = await response.json() as { product?: { slug: string }; message?: string; issues?: Array<{ path: string; message: string }> };
+      const body = await response.json() as { product?: { id: string; slug: string; status: string }; message?: string; issues?: Array<{ path: string; message: string }> };
       if (!response.ok || !body.product) throw new Error(body.issues?.[0] ? `${body.issues[0].path}: ${body.issues[0].message}` : body.message ?? "No pudimos crear el producto");
-      setMessage(`${body.message}. Ya aparece en el catálogo si elegiste estado activo.`);
-      setCreatedSlug(body.product.slug);
+      setMessage(body.product.status === "ACTIVE" ? "Producto publicado" : "Borrador privado guardado. Puedes seguir editándolo antes de publicar.");
+      setCreated(body.product);
       router.refresh();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "No pudimos crear el producto");
@@ -149,7 +153,7 @@ export function CatalogProductBuilder({ categories, reference }: { categories: A
   }
 
   return (
-    <form className="catalog-builder" onSubmit={submit}>
+    <form key={formVersion} className="catalog-builder" onSubmit={submit}>
       <section className="builder-section"><h2>Nuevo producto</h2><div className="form-grid">          <label>Tipo de producto<select required value={productType} onChange={(event) => {const type=event.target.value;setProductType(type);setCategoryId(categories.find(category=>categoryMatchesType(category.name,type))?.id??"");setMockups(current=>current.map((item,index)=>index===0?{...item,name:type==="CASE"?"Posterior":type==="DRINKWARE"?"Envolvente":"Frente",view:type==="CASE"?"BACK":type==="DRINKWARE"?"WRAP":"FRONT"}:item));}}><option value="">Selecciona qué vas a vender</option><option value="TEXTILE">Camiseta o textil</option><option value="CASE">Carcasa de celular</option><option value="DRINKWARE">Mug, vaso o termo</option><option value="ACCESSORY">Accesorio</option><option value="OTHER">Otro producto</option></select></label></div></section>
       {productType && <>
       <section className="builder-section">
@@ -159,9 +163,9 @@ export function CatalogProductBuilder({ categories, reference }: { categories: A
 
 
           <label>Categoría<select name="categoryId" required value={categoryId} onChange={event=>setCategoryId(event.target.value)}><option value="">Selecciona categoría</option>{categories.map((category) => <option value={category.id} key={category.id}>{category.name}</option>)}</select></label>
-          <label>Precio de venta (COP)<input name="basePrice" required type="number" min="1000" step="1" /></label>
+          <label>Precio de venta (COP)<input name="basePrice" required={publishing} type="number" min={publishing ? 1000 : 0} placeholder="Opcional en borrador" step="1" /></label>
           <label>Costo interno (COP)<input name="costPrice" type="number" min="0" step="1" /></label>
-          <label>Estado<select name="status" defaultValue="DRAFT"><option value="ACTIVE">Publicado</option><option value="DRAFT">Borrador privado</option></select></label>
+          <label>Estado<select name="status" value={publishing ? "ACTIVE" : "DRAFT"} onChange={e=>setPublishing(e.target.value === "ACTIVE")}><option value="ACTIVE">Publicado</option><option value="DRAFT">Borrador privado</option></select></label>
         </div><details className="catalog-extra"><summary>Más información (opcional)</summary><div className="form-grid">
           <label>URL / slug<input required pattern="[a-z0-9]+(-[a-z0-9]+)*" value={slug} onChange={(event) => { setSlugEdited(true); setSlug(slugify(event.target.value)); }} placeholder="carcasa-samsung-galaxy-a55" /></label>
           <label>Tiempo de entrega<input name="leadTime" required defaultValue="3–6 días hábiles" /></label>
@@ -224,7 +228,7 @@ export function CatalogProductBuilder({ categories, reference }: { categories: A
         
       </section>}
 
-      <div className="builder-submit"><div>{message && <p className={createdSlug ? "admin-success" : "inline-alert"} aria-live="polite">{message}</p>}{createdSlug && <Link href={`/productos/${createdSlug}`} target="_blank"><Eye size={16} /> Ver producto publicado</Link>}</div><div>{createdSlug && <button className="button button-secondary" type="button" onClick={reset}>Crear otro</button>}<button className="button button-gradient" disabled={busy}><Save size={17} /> {busy ? "Guardando catálogo…" : "Guardar producto completo"}</button></div></div>
+      <div className="builder-submit"><div>{message && <p className={created ? "admin-success" : "inline-alert"} aria-live="polite">{message}</p>}{created && (created.status === "ACTIVE" ? <Link href={`/productos/${created.slug}`} target="_blank"><Eye size={16} /> Ver producto publicado</Link> : <Link className="admin-table-link" href={`/admin/productos/${created.id}`}>Editar borrador</Link>)}</div><div>{created && <button className="button button-secondary" type="button" onClick={reset}>Crear otro</button>}<button className="button button-gradient" disabled={busy || Boolean(created)}><Save size={17} /> {busy ? "Guardando catálogo…" : created ? "Guardado" : publishing ? "Publicar en la tienda" : "Guardar borrador"}</button></div></div>
       </>}
       <p className="builder-security"><Sparkles size={16} /> Las imágenes se validan por contenido, dimensiones y tamaño. El precio y la publicación se verifican nuevamente en el servidor.</p>
     </form>

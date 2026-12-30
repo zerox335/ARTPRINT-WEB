@@ -16,11 +16,14 @@ describe("sublimation starter catalog", () => {
       expect(metadata).toMatchObject({ width: 508, height: 508, format: "webp" });
     }
     const input = { name, categoryId, productType, slug: "plantilla-" + code, description, shortDescription: description,
-      highlights: [], status: "DRAFT", basePrice: 10000, techniques: ["Sublimación"], leadTime: "Por confirmar",
+      highlights: [], status: "DRAFT", basePrice: 0, techniques: ["Sublimación"], leadTime: "Por confirmar",
       gallery: [{ url: paths[0] }], variants: [{ name: variant, material, size, sku: "AP-BASE-" + code.toUpperCase() }],
       mockups: [{ name: "Frente", view: "FRONT", widthPx: 508, heightPx: 508, url: paths[1],
         printAreas: [{ name: "Área principal", x,y,width,height,realWidthCm,realHeightCm,shape,radius }] }] };
     expect(catalogProductUpdateSchema.parse(input).slug).toBe(input.slug);
-    expect(catalogProductUpdateSchema.safeParse({ ...input, status: "ACTIVE", basePrice: 0 }).success).toBe(false);
+    const active = { ...input, status: "ACTIVE", basePrice: 15000 };
+    expect(catalogProductUpdateSchema.safeParse(active).success).toBe(true);
+    expect(catalogProductUpdateSchema.safeParse({ ...active, variants: [{ ...input.variants[0], active: false }] }).success).toBe(false);
+    expect(catalogProductUpdateSchema.safeParse({ ...active, basePrice: 0 }).success).toBe(false);
   });
 });
