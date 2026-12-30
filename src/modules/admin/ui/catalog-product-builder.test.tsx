@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { CatalogProductBuilder } from "./catalog-product-builder";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("next/image", () => ({ default: () => null }));
 vi.mock("./visual-area-calibrator", () => ({ VisualAreaCalibrator: () => null }));
-afterEach(cleanup);
+vi.mock("./prepare-catalog-image", () => ({ prepareCatalogImage: async (file: File) => file }));
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe("quick catalog form", () => {
   it("prefills a pending phone reference opened directly from the storefront", () => {
@@ -38,4 +39,16 @@ describe("quick catalog form", () => {
     expect(screen.getByText("2. Mockup personalizable")).toBeTruthy();
     expect(screen.queryByText("Agregar otra vista")).toBeNull();
   });
+});
+
+it("prevents saving while a catalog photo is uploading, then enables save", async () => {
+  let complete!: (response: Response) => void;
+  vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(resolve => { complete = resolve; })));
+  const { container } = render(<CatalogProductBuilder categories={[{ id: "case", name: "Carcasas" }]} reference={{ slug: "iphone-11", brand: "Apple", series: "iPhone 11", model: "iPhone 11" }}/>);
+  const file = new File(["test"], "case.jpg", { type: "image/jpeg" });
+  fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files: [file] } });
+  await waitFor(() => expect((screen.getByRole("button", { name: /Esperando imágenes/ }) as HTMLButtonElement).disabled).toBe(true));
+  await waitFor(() => expect(complete).toBeTypeOf("function"));
+  complete(new Response(JSON.stringify({ asset: { id: "test-asset", url: "/api/uploads/test-asset", mimeType: "image/jpeg", width: 508, height: 508 } }), { status: 201 }));
+  await waitFor(() => expect((screen.getByRole("button", { name: "Guardar borrador" }) as HTMLButtonElement).disabled).toBe(false));
 });

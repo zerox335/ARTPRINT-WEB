@@ -55,6 +55,8 @@ export function CatalogProductBuilder({ categories, reference }: { categories: A
   const [gallery, setGallery] = useState<AdminUploadedAsset[]>([]);
   const [mockups, setMockups] = useState<MockupDraft[]>(() => [reference ? {...makeMockup(0), name:"Posterior", view:"BACK"} : makeMockup(0)]);
   const [busy, setBusy] = useState(false);
+  const [pendingUploads, setPendingUploads] = useState(0);
+  const changeUploads = (delta: number) => setPendingUploads(n => Math.max(0, n + delta));
   const [message, setMessage] = useState("");
   const [publishing, setPublishing] = useState(false);
   const [formVersion, setFormVersion] = useState(0);
@@ -78,6 +80,7 @@ export function CatalogProductBuilder({ categories, reference }: { categories: A
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy || pendingUploads > 0) return;
     setBusy(true); setMessage(""); setCreated(undefined);
     try {
       if (!gallery.length) throw new Error("Sube la foto de referencia del producto");
@@ -202,7 +205,7 @@ export function CatalogProductBuilder({ categories, reference }: { categories: A
 
       <section className="builder-section">
         <div className="builder-section-title"><span>03</span><div><h2>1. Foto de referencia</h2><p>La imagen que verá el cliente en el catálogo.</p></div></div>
-        <AdminImageUploader label="Foto de referencia" hint="Selecciona tu imagen; se convertirá y optimizará automáticamente." value={gallery[0]} onUploaded={addToGallery} onRemove={()=>setGallery([])} />
+        <AdminImageUploader disabled={busy} onUploadChange={changeUploads} label="Foto de referencia" hint="Selecciona tu imagen; se convertirá y optimizará automáticamente." value={gallery[0]} onUploaded={addToGallery} onRemove={()=>setGallery([])} />
 
       </section>
 
@@ -213,7 +216,7 @@ export function CatalogProductBuilder({ categories, reference }: { categories: A
             <div className="admin-mockup-head"><div><span>Vista {index + 1}</span><h3>{mockup.name}</h3></div>{mockups.length > 1 && <button type="button" onClick={() => setMockups((current) => current.filter((item) => item.id !== mockup.id))}><Trash2 size={16} /> Quitar vista</button>}</div>
             <div className="admin-mockup-grid">
               <div>
-                <AdminImageUploader label="Imagen base del mockup" hint="Usa el producto vacío, visto de frente a la cámara." value={mockup.asset} onUploaded={(asset) => { updateMockup(mockup.id, (current) => ({ ...current, asset })); }} onRemove={() => updateMockup(mockup.id, (current) => ({ ...current, asset: undefined }))} />
+                <AdminImageUploader disabled={busy} onUploadChange={changeUploads} label="Imagen base del mockup" hint="Usa el producto vacío, visto de frente a la cámara." value={mockup.asset} onUploaded={(asset) => { updateMockup(mockup.id, (current) => ({ ...current, asset })); }} onRemove={() => updateMockup(mockup.id, (current) => ({ ...current, asset: undefined }))} />
                 {mockup.asset && <VisualAreaCalibrator src={mockup.asset.url} alt={`Previsualización de ${mockup.name}`} width={mockup.asset.width} height={mockup.asset.height} area={mockup.area} onAreaChange={next=>updateMockup(mockup.id,current=>({...current,area:{...current.area,...next}}))} exclusions={mockup.area.exclusions} onExclusionsChange={exclusions=>updateMockup(mockup.id,current=>({...current,area:{...current.area,exclusions}}))} />}
               </div>
               <div className="admin-area-controls">
@@ -228,7 +231,7 @@ export function CatalogProductBuilder({ categories, reference }: { categories: A
         
       </section>}
 
-      <div className="builder-submit"><div>{message && <p className={created ? "admin-success" : "inline-alert"} aria-live="polite">{message}</p>}{created && (created.status === "ACTIVE" ? <Link href={`/productos/${created.slug}`} target="_blank"><Eye size={16} /> Ver producto publicado</Link> : <Link className="admin-table-link" href={`/admin/productos/${created.id}`}>Editar borrador</Link>)}</div><div>{created && <button className="button button-secondary" type="button" onClick={reset}>Crear otro</button>}<button className="button button-gradient" disabled={busy || Boolean(created)}><Save size={17} /> {busy ? "Guardando catálogo…" : created ? "Guardado" : publishing ? "Publicar en la tienda" : "Guardar borrador"}</button></div></div>
+      <div className="builder-submit"><div>{message && <p className={created ? "admin-success" : "inline-alert"} aria-live="polite">{message}</p>}{created && (created.status === "ACTIVE" ? <Link href={`/productos/${created.slug}`} target="_blank"><Eye size={16} /> Ver producto publicado</Link> : <Link className="admin-table-link" href={`/admin/productos/${created.id}`}>Editar borrador</Link>)}</div><div>{created && <button className="button button-secondary" type="button" onClick={reset}>Crear otro</button>}<button className="button button-gradient" disabled={busy || pendingUploads > 0 || Boolean(created)}><Save size={17} /> {pendingUploads > 0 ? "Esperando imágenes…" : busy ? "Guardando catálogo…" : created ? "Guardado" : publishing ? "Publicar en la tienda" : "Guardar borrador"}</button></div></div>
       </>}
       <p className="builder-security"><Sparkles size={16} /> Las imágenes se validan por contenido, dimensiones y tamaño. El precio y la publicación se verifican nuevamente en el servidor.</p>
     </form>
