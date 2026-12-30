@@ -1,6 +1,7 @@
 import { phoneCaseCatalogReferences } from "@/src/modules/catalog/infrastructure/demo-cases";
 import type { Metadata } from "next";
 import Link from "next/link";
+import Image from "next/image";
 import { redirect } from "next/navigation";
 import { ArrowLeft, Boxes, ExternalLink, Pencil } from "lucide-react";
 import { prisma } from "@/src/infrastructure/database/prisma";
@@ -26,7 +27,12 @@ export default async function AdminProductsPage({ searchParams }: { searchParams
   const query = rawQuery?.trim().slice(0, 100) ?? "";
   const page = Math.min(1000, Math.max(1, Number.parseInt(pagina ?? "1", 10) || 1));
   const where = { ...(categoria ? { categoryId: categoria } : {}), ...(query ? { OR: [{ name: { contains: query, mode: "insensitive" as const } }, { slug: { contains: query, mode: "insensitive" as const } }, { variants: { some: { sku: { contains: query, mode: "insensitive" as const } } } }] } : {}) };
-  const [products, categories, totalProducts] = await Promise.all([
+  const [drafts, products, categories, totalProducts] = await Promise.all([
+    prisma.product.findMany({
+      where: { id: { in: ["camiseta","llavero","carcasa","mug","termo","cojin"].map(code => "ap-base-" + code) }, status: "DRAFT" },
+      select: { id: true, name: true, images: { orderBy: { position: "asc" }, take: 1, select: { url: true } } },
+      orderBy: { name: "asc" },
+    }),
     prisma.product.findMany({ where, skip: (page-1)*30, orderBy: [{ status: "asc" }, { name: "asc" }], take: 30, include: { category: true, _count: { select: { variants: true, images: true, mockups: true } } } }),
     prisma.category.findMany({ where: { active: true }, orderBy: { position: "asc" }, select: { id: true, name: true } }),
     prisma.product.count({where}),
@@ -36,6 +42,19 @@ export default async function AdminProductsPage({ searchParams }: { searchParams
     <section className="container admin-page">
       <Link className="back-link" href="/admin"><ArrowLeft size={16} /> Volver al dashboard</Link>
       <div className="admin-top"><div><p className="eyebrow">Gestor de catálogo</p><h1>Productos y mockups</h1><p>Organiza tu catálogo por categoría y configura la foto y el mockup.</p></div><a className="button button-gradient" href="#nuevo-producto">+ Nuevo producto</a></div>
+      {drafts.length > 0 && <section id="plantillas" className="admin-table-card" style={{ padding: 20, marginBottom: 24 }}>
+        <h2>Plantillas de sublimación</h2>
+        <p style={{ margin: "6px 0 18px" }}>Borradores privados. Revisa las medidas, el precio y las existencias antes de publicar.</p>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(135px, 100%), 1fr))", gap: 16 }}>
+          {drafts.map(draft => <Link key={draft.id} href={"/admin/productos/" + draft.id} prefetch={false}
+            style={{ display: "grid", gap: 8, alignContent: "start", fontSize: 14 }}>
+            {draft.images[0] && <Image unoptimized src={draft.images[0].url} width={508} height={508} alt=""
+              style={{ width: "100%", height: "auto", aspectRatio: "1", objectFit: "cover", borderRadius: 12 }} />}
+            <strong>{draft.name}</strong>
+            <span className="admin-table-link"><Pencil size={13} /> Editar plantilla</span>
+          </Link>)}
+        </div>
+      </section>}
       <div className="admin-table-card">
         <div className="admin-table-head"><div><h2>Catálogo actual</h2><p>{totalProducts} productos · Página {page}</p></div><Boxes size={22} /></div>
         <form className="admin-catalog-search" action="/admin/productos"><label htmlFor="admin-product-search">Buscar modelo, referencia o SKU</label><div><input id="admin-product-search" name="q" defaultValue={query} placeholder="Ej. Samsung A55, iPhone 13…" /><select name="categoria" aria-label="Filtrar categoría" defaultValue={categoria??""}><option value="">Todas las categorías</option>{categories.map(category=><option key={category.id} value={category.id}>{category.name}</option>)}</select><button className="button button-secondary">Buscar</button>{(query||categoria) && <Link href="/admin/productos">Limpiar</Link>}</div></form>
