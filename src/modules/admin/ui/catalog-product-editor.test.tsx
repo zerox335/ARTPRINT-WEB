@@ -34,3 +34,11 @@ describe("existing textile product",()=>{
     expect((screen.getAllByLabelText("SKU")[0] as HTMLInputElement).value).not.toBe((screen.getAllByLabelText("SKU")[1] as HTMLInputElement).value);
   });
 });
+
+it("fills three missing views without altering the saved front",()=>{
+  render(<CatalogProductEditor initial={initial} categories={[{id:"textiles",name:"Textiles"}]}/>);
+  fireEvent.click(screen.getByRole("button",{name:"Completar con vistas de camiseta base"}));
+  expect(screen.getAllByText("Reemplazar imagen base")).toHaveLength(4);
+  expect(screen.getAllByLabelText("Orientación").map(el=>(el as HTMLSelectElement).value)).toEqual(["FRONT","BACK","LEFT_SLEEVE","RIGHT_SLEEVE"]);
+  expect(screen.getAllByLabelText(/Ancho real/)[0]).toBeTruthy();
+});

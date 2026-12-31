@@ -1,6 +1,6 @@
 import type { ProductView, ProductVariantView } from "@/src/modules/catalog/domain/catalog";
 export function variantBasePrice(product: ProductView, variant: ProductVariantView, modifiers: Record<string, number>): number {
-  return product.basePrice + variant.priceModifier + (modifiers[product.techniques[0] ?? "DTF"] ?? 0);
+  return product.basePrice + variant.priceModifier + (modifiers[(product.categorySlug === "textiles" ? variant.technique : undefined) ?? product.techniques[0] ?? "DTF"] ?? 0);
 }
 export function minimumCatalogPrice(product: ProductView, modifiers: Record<string, number>): number {
   const available = product.variants.filter((variant) => variant.available);

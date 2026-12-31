@@ -27,9 +27,9 @@ export function ProductCustomizer({ product, initialVariantId, initialQuantity, 
     return result.sort((a,b)=>order(a.view)-order(b.view));
   },[product.printAreas,product.categorySlug,editLine]);
   const editorProduct=useMemo(()=>({...product,printAreas}),[product,printAreas]);
-  const [variantId, setVariantId] = useState(product.variants.some((item) => item.id === initialVariantId && item.available) ? initialVariantId! : product.variants.find(item=>item.available)?.id ?? "");
+  const [variantId, setVariantId] = useState(product.variants.some((item) => item.id === initialVariantId && (item.available || product.categorySlug === "textiles")) ? initialVariantId! : product.variants.find(item=>item.available)?.id ?? (product.categorySlug === "textiles" ? product.variants[0]?.id : undefined) ?? "");
   const [quantity, setQuantity] = useState(Math.max(1, Math.min(1000, Math.floor(initialQuantity || 1))));
-  const [technique, setTechnique] = useState(product.techniques[0] ?? "DTF");
+  const [selectedTechnique, setTechnique] = useState(product.techniques[0] ?? "DTF");
   const [activeAreaId, setActiveAreaId] = useState(printAreas[0]?.id ?? "");
   const [size, setSize] = useState<"SMALL" | "MEDIUM" | "LARGE">("MEDIUM");
   const [elements, setElements] = useState<CustomizationSpec["elements"]>([]);
@@ -38,6 +38,8 @@ export function ProductCustomizer({ product, initialVariantId, initialQuantity, 
   const [receivedQuote, setQuote] = useState<PriceQuote | null>(null);
   const [quoteError, setQuoteError] = useState("");
   const variant = product.variants.find((item) => item.id === variantId);
+  const variantTechnique = product.categorySlug === "textiles" ? variant?.technique : undefined;
+  const technique=variantTechnique ?? selectedTechnique;
   const activeArea = printAreas.find((item) => item.id === activeAreaId) ?? printAreas[0];
   const draftKey = `artprint:v01:draft:${editLineId ?? product.id}`;
   const handleEditorChange = useCallback((snapshot: { elements: CustomizationSpec["elements"]; previewDataUrl?: string; width: number; height: number }) => {
@@ -46,7 +48,7 @@ export function ProductCustomizer({ product, initialVariantId, initialQuantity, 
   }, []);
   const areas = useMemo<QuoteRequest["areas"]>(() => printAreas.flatMap((area) => { const count = elements.filter((element) => element.printAreaId === area.id).length; return count ? [{ areaKey: area.key, size, elementCount: count, hasPersonalizedText: elements.some((element) => element.printAreaId === area.id && element.type === "TEXT") }] : []; }), [elements, printAreas, size]);
   const quoteFingerprint = [product.id, variantId, quantity, technique, ...areas.map((area) => `${area.areaKey}:${area.size}:${area.hasPersonalizedText ? 1 : 0}`)].join("|");
-  const quote = receivedQuote?.fingerprint === quoteFingerprint ? receivedQuote : null;
+  const quote = variant?.available && receivedQuote?.fingerprint === quoteFingerprint ? receivedQuote : null;
   const isPhoneCase = product.categorySlug === "carcasas";
   const isTextile = product.categorySlug === "textiles";
 
@@ -64,14 +66,14 @@ export function ProductCustomizer({ product, initialVariantId, initialQuantity, 
   }, [editLine]);
 
   useEffect(() => {
-    if (!variantId) return;
+    if (!variantId || !variant?.available) return;
     const controller = new AbortController();
     fetch("/api/pricing/quote", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ variantId, quantity, technique, areas }), signal: controller.signal })
       .then(async (response) => { const data = await response.json() as { quote?: PriceQuote; message?: string }; if (!response.ok || !data.quote) throw new Error(data.message ?? "No pudimos cotizar"); return data.quote; })
       .then((next) => { setQuote(next); setQuoteError(""); })
       .catch((error: Error) => { if (error.name !== "AbortError") { setQuote(null); setQuoteError(error.message); } });
     return () => controller.abort();
-  }, [variantId, quantity, technique, areas]);
+  }, [variantId, quantity, technique, areas, variant?.available]);
 
   function addCustomized() {
     if (!quote || !variant?.available || !activeArea || !elements.length) return;
@@ -90,13 +92,13 @@ export function ProductCustomizer({ product, initialVariantId, initialQuantity, 
     <div className={`customizer-layout container${isPhoneCase ? " case-customizer-layout" : ""}`}>
       <section className="customizer-workspace">
         <div className="customizer-heading"><div><p className="eyebrow">Estudio ArtPrint</p><h1>Personaliza tu producto</h1></div></div>
-        {isTextile && <div className="summary-section textile-variant-picker"><strong>Color y talla</strong><VariantOptions variants={product.variants} selected={variantId} onSelect={setVariantId} textile/></div>}
+        {isTextile && <div className="summary-section textile-variant-picker"><strong>Tela, color y talla</strong><VariantOptions variants={product.variants} selected={variantId} onSelect={setVariantId} textile/></div>}
         {printAreas.length>1&&<div className="view-tabs" role="tablist" aria-label="Vista del producto">{printAreas.map((area) => <button role="tab" aria-selected={area.id === activeArea.id} className={area.id === activeArea.id ? "active" : ""} key={area.id} onClick={() => setActiveAreaId(area.id)}>{isTextile ? (area.view === "CUSTOM" ? area.mockupName ?? area.name : mockupViewLabels[area.view]) : area.name}</button>)}</div>}
         <DesignEditor key={editLine?.id ?? product.id} product={editorProduct} area={activeArea} variantColor={variant?.colorHex} initialElements={editLine?.customization?.elements} draftKey={draftKey} previewOnly={previewOnly} onChange={handleEditorChange} />
       </section>
       <aside className="customizer-summary">
-        <div className="summary-card"><p className="summary-kicker">Configuración</p><h2>{product.name}</h2>{!isTextile && product.variants.length>1 && <div className="summary-section"><label>Variante</label><VariantOptions variants={product.variants} selected={variantId} onSelect={setVariantId}/></div>}{product.techniques.length>1&&<div className="summary-section"><label htmlFor="technique">Técnica</label><select id="technique" value={technique} onChange={(event) => setTechnique(event.target.value)}>{product.techniques.map((item) => <option key={item}>{item}</option>)}</select></div>}<div className="summary-section summary-quantity"><label>Cantidad</label><div className="quantity-control"><button onClick={() => setQuantity((value) => Math.max(1, value - 1))}><Minus size={15} /></button><input type="number" value={quantity} min="1" max="1000" aria-label="Cantidad" onChange={(event) => setQuantity(Math.max(1, Math.min(1000, Math.floor(Number(event.target.value) || 1))))} /><button onClick={() => setQuantity((value) => Math.min(1000, value + 1))}><Plus size={15} /></button></div></div><div className="summary-section design-instructions"><label htmlFor="design-instructions">Nota para el pedido (opcional)</label><textarea id="design-instructions" value={designInstructions} maxLength={1000} rows={4} onChange={(event) => setDesignInstructions(event.target.value)} placeholder="Escribe una indicación si la necesitas." /><small>{designInstructions.length}/1000 · El equipo verá esta nota junto con tu diseño.</small></div></div>
-        <div className="summary-card price-card"><div className="price-heading"><span>Cotización en tiempo real</span><LockKeyhole size={16} /></div>{quote ? <><div className="price-lines">{quote.lines.filter((line) => line.kind !== "DISCOUNT").map((line) => <div key={line.code}><span>{line.label}</span><span>{formatMoney(line.amount)}</span></div>)}{quote.discountTotal > 0 && <div className="discount-line"><span>Descuento volumen</span><span>−{formatMoney(quote.discountTotal)}</span></div>}</div><div className="price-total"><div><span>Total</span><small>IVA incluido si aplica</small></div><strong>{formatMoney(quote.total)}</strong></div></> : <div className="price-skeleton">Actualizando precio…</div>}{quoteError && <p className="inline-alert">{quoteError}</p>}<button className="button button-gradient button-block" disabled={!quote||!variant?.available||!elements.length} onClick={addCustomized}><ShoppingBag size={18} /> {editLine ? "Guardar cambios" : "Agregar al carrito"} <ChevronRight size={17} /></button><div className="summary-trust"><span><CheckCircle2 size={15} /> Diseño guardado automáticamente</span></div></div>
+        <div className="summary-card"><p className="summary-kicker">Configuración</p><h2>{product.name}</h2>{!isTextile && product.variants.length>1 && <div className="summary-section"><label>Variante</label><VariantOptions variants={product.variants} selected={variantId} onSelect={setVariantId}/></div>}{(variantTechnique || product.techniques.length>1)&&<div className="summary-section"><label htmlFor="technique">Técnica</label><select id="technique" value={technique} disabled={Boolean(variantTechnique)} onChange={(event) => setTechnique(event.target.value)}>{(variantTechnique?[variantTechnique]:product.techniques).map((item) => <option key={item}>{item}</option>)}</select></div>}<div className="summary-section summary-quantity"><label>Cantidad</label><div className="quantity-control"><button onClick={() => setQuantity((value) => Math.max(1, value - 1))}><Minus size={15} /></button><input type="number" value={quantity} min="1" max="1000" aria-label="Cantidad" onChange={(event) => setQuantity(Math.max(1, Math.min(1000, Math.floor(Number(event.target.value) || 1))))} /><button onClick={() => setQuantity((value) => Math.min(1000, value + 1))}><Plus size={15} /></button></div></div><div className="summary-section design-instructions"><label htmlFor="design-instructions">Nota para el pedido (opcional)</label><textarea id="design-instructions" value={designInstructions} maxLength={1000} rows={4} onChange={(event) => setDesignInstructions(event.target.value)} placeholder="Escribe una indicación si la necesitas." /><small>{designInstructions.length}/1000 · El equipo verá esta nota junto con tu diseño.</small></div></div>
+        <div className="summary-card price-card"><div className="price-heading"><span>Cotización en tiempo real</span><LockKeyhole size={16} /></div>{quote ? <><div className="price-lines">{quote.lines.filter((line) => line.kind !== "DISCOUNT").map((line) => <div key={line.code}><span>{line.label}</span><span>{formatMoney(line.amount)}</span></div>)}{quote.discountTotal > 0 && <div className="discount-line"><span>Descuento volumen</span><span>−{formatMoney(quote.discountTotal)}</span></div>}</div><div className="price-total"><div><span>Total</span><small>IVA incluido si aplica</small></div><strong>{formatMoney(quote.total)}</strong></div></> : <div className="price-skeleton">{variant?.available ? "Actualizando precio…" : "Combinación sin existencias"}</div>}{quoteError && <p className="inline-alert">{quoteError}</p>}<button className="button button-gradient button-block" disabled={!quote||!variant?.available||!elements.length} onClick={addCustomized}><ShoppingBag size={18} /> {editLine ? "Guardar cambios" : "Agregar al carrito"} <ChevronRight size={17} /></button><div className="summary-trust"><span><CheckCircle2 size={15} /> Diseño guardado automáticamente</span></div></div>
       </aside>
       <div className="mobile-customizer-bar"><div><span>{editLine ? "Guardar diseño" : "Total"}</span><strong>{quote ? formatMoney(quote.total) : "Calculando…"}</strong></div><button className="button button-gradient" disabled={!quote||!variant?.available||!elements.length} onClick={addCustomized}><ShoppingBag size={17} /> {editLine ? "Guardar" : "Agregar"}</button></div>
     </div>

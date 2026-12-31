@@ -1052,3 +1052,17 @@ img { max-width: 100%; height: auto; }
 
 .textile-variant-picker { margin-bottom: 12px; }
 .textile-variant-picker > strong { display:block; margin-bottom:8px; font-size:.85rem; }
+
+.textile-options { display:grid; gap:12px; }
+.textile-options .option-group { margin:0; }
+.textile-select-label { display:grid; gap:6px; font-weight:600; font-size:.85rem; }
+.textile-select-label select { width:100%; border:1px solid var(--line); border-radius:10px; padding:10px; background:#fff; color:inherit; font:inherit; }
+.textile-options > small { color:var(--muted); }
+.admin-variant-editor > summary { cursor:pointer; }
+.admin-variant-editor > summary::marker { color:var(--muted); }
+.textile-presets .form-grid { margin:12px 0; }
+.textile-presets .check-field { margin-top:5px; }
+.textile-color-preview { display:flex; flex-direction:column; align-items:center; width:100%; padding:10px; border:1px solid var(--line); border-radius:14px; margin-bottom:12px; background:#f5f4f2; }
+.textile-color-preview small { color:var(--muted); }
+.admin-variant-editor > summary::after { content:"⌄"; }
+.admin-variant-editor[open] > summary::after { content:"⌃"; }

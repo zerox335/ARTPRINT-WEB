@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { textileColorMaskSchema, maskGeometrySchema, type MaskGeometry, type PrintMask } from "@/src/modules/catalog/domain/print-mask";
 
+import { textileTemplates } from "@/src/modules/catalog/domain/textile-presets";
+
 const optionalLabel = z.string().trim().max(120).optional();
 const percentage = z.number().min(0).max(100);
 
@@ -27,14 +29,15 @@ const printAreaSchema = rectangleSchema.and(z.object({
 })).and(maskGeometrySchema);
 
 const mockupSchema = z.object({
-  assetId: z.string().min(1).max(120),
+  assetId: z.string().min(1).max(120).optional(),
+  templateUrl: z.string().refine(url=>textileTemplates.some(t=>t.url===url),"Plantilla no válida").optional(),
   name: z.string().trim().min(2).max(80),
   view: z.enum(["FRONT", "BACK", "LEFT_SLEEVE", "RIGHT_SLEEVE", "WRAP", "CUSTOM"]),
   colorMask: textileColorMaskSchema.optional(),
   widthPx: z.number().int().min(100).max(12000),
   heightPx: z.number().int().min(100).max(12000),
   printAreas: z.array(printAreaSchema).min(1).max(6),
-});
+}).refine(m=>Boolean(m.assetId)!==Boolean(m.templateUrl),"Selecciona una imagen o plantilla");
 
 export const catalogProductInputSchema = z.object({
   name: z.string().trim().min(3).max(120),
@@ -73,6 +76,7 @@ export const catalogProductInputSchema = z.object({
   galleryAssetIds: z.array(z.string().min(1).max(120)).min(1).max(20),
   mockups: z.array(mockupSchema).max(8),
 }).superRefine((product, context) => {
+  if (product.mockups.some(m=>m.templateUrl&&(product.productType!=="TEXTILE"||!textileTemplates.some(t=>t.url===m.templateUrl&&t.view===m.view)))) context.addIssue({ code:"custom",path:["mockups"],message:"La plantilla debe corresponder a la vista de la camiseta" });
   if (product.status === "ACTIVE" && product.basePrice < 1000) context.addIssue({ code: "custom", path: ["basePrice"], message: "Para publicar, indica un precio de al menos $1.000 COP" });
   if (product.status === "ACTIVE" && product.basePrice + product.variant.priceModifier <= 0) context.addIssue({ code: "custom", path: ["basePrice"], message: "El precio de cada variante debe ser mayor que cero" });
   if (product.customizable && product.mockups.length === 0) {

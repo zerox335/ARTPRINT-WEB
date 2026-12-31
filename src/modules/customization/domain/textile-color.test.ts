@@ -34,3 +34,10 @@ describe("textile mockup colors and views",()=>{
     expect(variantLabel({name:"Rojo / M",color:"Rojo",size:"M"})).toBe("Rojo / M");
   });
 });
+
+it("adds a subtle neutral shadow without touching transparent pixels",async()=>{
+  const {textileShadingPixels}=await import("./textile-color");
+  const pixels=new Uint8ClampedArray([255,255,255,255,140,140,140,255,20,20,20,0]);
+  textileShadingPixels(pixels);
+  expect(pixels[3]).toBe(0);expect(pixels[7]).toBeGreaterThan(0);expect(pixels[7]).toBeLessThanOrEqual(64);expect(pixels[11]).toBe(0);
+});

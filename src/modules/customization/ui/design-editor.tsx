@@ -9,7 +9,7 @@ import type { PrintAreaView, ProductView } from "@/src/modules/catalog/domain/ca
 import { coverImage, centerImage } from "@/src/modules/customization/domain/image-fit";
 import { designCanvasSize } from "@/src/modules/customization/domain/print-layout";
 import { maskPath, scaleMask } from "@/src/modules/catalog/domain/print-mask";
-import { renderTextileBase } from "@/src/modules/customization/domain/textile-color";
+import { renderTextileBase, renderTextileShading } from "@/src/modules/customization/domain/textile-color";
 import type { CustomizationSpec } from "@/src/modules/customization/domain/customization";
 
 type EditorElement =
@@ -85,13 +85,23 @@ async function renderPreview({elements,area,product,variantColor,width,height,ma
     : undefined;
   ctx.save();if(area.mirrorMockup){ctx.translate(width,0);ctx.scale(-1,1);}
   ctx.drawImage(tint?.applied ? tint.canvas : base,0,0,width,height);ctx.restore();
-  for (const [index,path] of maskClips.entries()) ctx.clip(path,index===0?"nonzero":"evenodd");
+  const artwork=document.createElement("canvas");artwork.width=canvas.width;artwork.height=canvas.height;
+  const art=artwork.getContext("2d");if(!art)return "";
+  art.scale(factor,factor);
+  art.save();
+  for (const [index,path] of maskClips.entries()) art.clip(path,index===0?"nonzero":"evenodd");
   for(const element of elements.filter(e=>e.printAreaId===area.id).sort((a,b)=>a.layerIndex-b.layerIndex)){
-    ctx.save();ctx.translate(element.x,element.y);ctx.rotate(element.rotation*Math.PI/180);ctx.scale(element.scaleX,element.scaleY);
-    if(element.type==="IMAGE"){try{ctx.drawImage(await getImage(element.sourceUrl),0,0,element.width,element.height);}catch{/* unavailable image: original remains attached */}}
-    else {const text=new Konva.Text({text:element.content,width:element.width,height:element.height,fontSize:30,fontFamily:element.fontFamily,fontStyle:"bold",fill:element.fill,align:element.align,verticalAlign:"middle"});ctx.drawImage(text.toCanvas({pixelRatio:Math.min(1,Math.sqrt(1_000_000/(element.width*element.height)))}),0,0,element.width,element.height);text.destroy();}
-    ctx.restore();
+    art.save();art.translate(element.x,element.y);art.rotate(element.rotation*Math.PI/180);art.scale(element.scaleX,element.scaleY);
+    if(element.type==="IMAGE"){try{art.drawImage(await getImage(element.sourceUrl),0,0,element.width,element.height);}catch{/* unavailable image: original remains attached */}}
+    else {const text=new Konva.Text({text:element.content,width:element.width,height:element.height,fontSize:30,fontFamily:element.fontFamily,fontStyle:"bold",fill:element.fill,align:element.align,verticalAlign:"middle"});art.drawImage(text.toCanvas({pixelRatio:Math.min(1,Math.sqrt(1_000_000/(element.width*element.height)))}),0,0,element.width,element.height);text.destroy();}
+    art.restore();
   }
+  art.restore();
+  if(product.categorySlug==="textiles"){
+    const shade=renderTextileShading(base,artwork.width,artwork.height);
+    if(shade){art.save();art.globalCompositeOperation="source-atop";if(area.mirrorMockup){art.translate(width,0);art.scale(-1,1);}art.drawImage(shade,0,0,width,height);art.restore();}
+  }
+  ctx.drawImage(artwork,0,0,width,height);
   return canvas.toDataURL("image/jpeg",.8);
 }
 export default function DesignEditor({ product, area, variantColor, initialElements = [], draftKey, previewOnly = false, onChange }: { product: ProductView; area: PrintAreaView; variantColor?: string; initialElements?: CustomizationSpec["elements"]; draftKey: string; previewOnly?: boolean; onChange: (snapshot: EditorSnapshot) => void }) {
@@ -219,6 +229,8 @@ export default function DesignEditor({ product, area, variantColor, initialEleme
   }
   const isTextile=product.categorySlug==="textiles";
   const baseSrc=area.mockupImageUrl??product.imageUrl;
+  const shadeSource=useHtmlImage(isTextile?baseSrc:undefined);
+  const shade=useMemo(()=>shadeSource&&isTextile&&visible.length ? renderTextileShading(shadeSource,width,height) : undefined,[shadeSource,isTextile,width,height,visible.length]);
   const colorKey=variantColor && isTextile ? `${area.id}:${baseSrc}:${variantColor}` : "";
   const [colorResult,setColorResult]=useState<{key:string;url?:string;unsupported?:boolean}>();
   useEffect(()=>{
@@ -244,6 +256,9 @@ export default function DesignEditor({ product, area, variantColor, initialEleme
         </Layer>
         <Layer>
           <MaskGroups clips={maskClips}>{visible.map(element=>element.type==="IMAGE"?<EditorImage key={element.id} element={element} selected={selectedElement?.id===element.id} onSelectedNode={attachTransformer} onSelect={()=>setSelectedId(element.id)} onChange={updates=>updateElement(element.id,updates)}/>:<EditorText key={element.id} element={element} selected={selectedElement?.id===element.id} onSelectedNode={attachTransformer} onSelect={()=>setSelectedId(element.id)} onChange={updates=>updateElement(element.id,updates)}/>)}</MaskGroups>
+          {shade && <KonvaImage image={shade} width={width} height={height} x={area.mirrorMockup?width:0} scaleX={area.mirrorMockup?-1:1} listening={false} globalCompositeOperation="source-atop"/>}
+        </Layer>
+        <Layer>
           {selectedImage&&<Transformer key={selectedImage.id} ref={transformerRef} rotateEnabled flipEnabled={false} keepRatio enabledAnchors={["top-left","top-right","bottom-left","bottom-right"]} anchorSize={16} borderStrokeWidth={2} rotateAnchorOffset={28} boundBoxFunc={(oldBox,newBox)=>newBox.width<10||newBox.height<10?oldBox:newBox}/>}
         </Layer>
       </Stage>
@@ -263,6 +278,7 @@ export default function DesignEditor({ product, area, variantColor, initialEleme
       <div className="simple-image-actions"><button type="button" onClick={resetImage}><RefreshCw size={15}/> Ajustar a toda el área</button><button type="button" onClick={centerSelected}>Centrar</button><button type="button" className="danger-tool" onClick={removeViewDesign}><Trash2 size={15}/> Quitar</button></div>
     </div>}
     {visible.length&&!selectedImage?<button type="button" className="button button-secondary" onClick={removeViewDesign}><Trash2 size={15}/> Quitar diseño anterior</button>:null}
+    {isTextile&&<p className="editor-hint">Simulación del estampado sobre la tela. Para logos sin recuadro, usa una imagen con fondo transparente (PNG o WEBP).</p>}
     <p className="editor-hint">{visible.length?"Arrastra la imagen para acomodarla. El recorte y las zonas protegidas se aplican automáticamente.":"Tu foto se ajustará automáticamente a toda la zona disponible."}</p>
   </div>;
 }

@@ -11,7 +11,7 @@ export class CatalogProductCreationError extends Error {
 }
 
 export async function createCatalogProduct(input: CatalogProductInput, actorId: string) {
-  const assetIds = [...new Set([...input.galleryAssetIds, ...input.mockups.map((mockup) => mockup.assetId)])];
+  const assetIds = [...new Set([...input.galleryAssetIds, ...input.mockups.flatMap((mockup) => mockup.assetId ? [mockup.assetId] : [])])];
   const [category, assets, conflict] = await Promise.all([
     prisma.category.findFirst({ where: { id: input.categoryId, active: true }, select: { id: true } }),
     prisma.uploadedAsset.findMany({ where: { id: { in: assetIds }, userId: actorId, status: "READY" }, select: { id: true, widthPx: true, heightPx: true } }),
@@ -27,8 +27,8 @@ export async function createCatalogProduct(input: CatalogProductInput, actorId: 
     ...mockup,
     id: `mockup-${randomUUID()}`,
     position: mockupIndex,
-    widthPx: assetsById.get(mockup.assetId)?.widthPx ?? mockup.widthPx,
-    heightPx: assetsById.get(mockup.assetId)?.heightPx ?? mockup.heightPx,
+    widthPx: (mockup.assetId ? assetsById.get(mockup.assetId)?.widthPx : undefined) ?? mockup.widthPx,
+    heightPx: (mockup.assetId ? assetsById.get(mockup.assetId)?.heightPx : undefined) ?? mockup.heightPx,
     printAreas: mockup.printAreas.map((area) => ({ ...area, id: `area-${randomUUID()}` })),
   }));
 
@@ -89,7 +89,7 @@ export async function createCatalogProduct(input: CatalogProductInput, actorId: 
             id: mockup.id,
             name: mockup.name,
             view: mockup.view,
-            imageUrl: `/api/uploads/${mockup.assetId}`,
+            imageUrl: mockup.templateUrl ?? `/api/uploads/${mockup.assetId}`,
             widthPx: mockup.widthPx,
             heightPx: mockup.heightPx,
             position: mockup.position,

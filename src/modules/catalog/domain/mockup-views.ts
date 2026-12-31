@@ -10,10 +10,10 @@ export const mockupViewLabels: Record<MockupView, string> = {
 export function missingTextileViews(mockups: readonly { view: MockupView }[]) {
   return textileViews.filter(view => !mockups.some(mockup => mockup.view === view));
 }
-export function variantLabel(variant: Pick<ProductVariantView, "name" | "color" | "size">) {
-  const parts = [variant.color, variant.size].filter((part): part is string => Boolean(part));
+export function variantLabel(variant: Pick<ProductVariantView, "name" | "color" | "size" | "material">) {
+  const parts = [variant.color, variant.size, variant.material].filter((part): part is string => Boolean(part));
   const normalized = variant.name.toLocaleLowerCase("es");
-  const missing = parts.filter(part => !normalized.split(/[\s/·,–-]+/).includes(part.toLocaleLowerCase("es")) && !normalized.includes(part.toLocaleLowerCase("es") + " /"));
+  const missing = parts.filter(part => { const text=part.toLocaleLowerCase("es"); return part===variant.size ? !normalized.split(/[\s/·,–-]+/).includes(text) : !normalized.includes(text); });
   return [variant.name, ...missing].join(" · ");
 }
 

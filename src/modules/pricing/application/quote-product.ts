@@ -13,6 +13,7 @@ export async function quoteProduct(request: QuoteRequest, suppliedSettings?: Sto
   if (!product) throw new Error("Product variant not found");
   const variant = product.variants.find((item) => item.id === request.variantId);
   if (!variant || !variant.available || (variant.availableQuantity !== undefined && request.quantity > variant.availableQuantity)) throw new Error("OUT_OF_STOCK");
+  if (product.categorySlug === "textiles" && variant.technique && request.technique !== variant.technique) throw new Error("INVALID_TECHNIQUE");
   const areaPrices = Object.fromEntries(
     product.printAreas.map((area) => [
       area.key,

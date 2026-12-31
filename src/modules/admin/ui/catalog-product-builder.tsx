@@ -10,8 +10,11 @@ import { VisualAreaCalibrator, type VisualExclusion } from "@/src/modules/admin/
 
 import { mockupViewLabels as viewLabels, type MockupView } from "@/src/modules/catalog/domain/mockup-views";
 import { TextileViewButtons, TextileColorMaskEditor } from "./textile-mockup-controls";
+import { textileTemplates, colorHexForName } from "@/src/modules/catalog/domain/textile-presets";
+import { defaultTextileColorMask } from "@/src/modules/catalog/domain/mockup-views";
+import { TextileFabricField } from "./textile-variant-presets";
 type AreaDraft = MaskGeometry & { name: string; x: number; y: number; width: number; height: number; realWidthCm: number; realHeightCm: number; allowOverflow: boolean; exclusions: VisualExclusion[] };
-type MockupDraft = { id: string; name: string; view: MockupView; asset?: AdminUploadedAsset; colorMask?: PrintMask; area: AreaDraft };
+type MockupDraft = { id: string; name: string; view: MockupView; asset?: AdminUploadedAsset; templateUrl?:string; colorMask?: PrintMask; area: AreaDraft };
 
 
 function makeMockup(view: MockupView = "FRONT"): MockupDraft {
@@ -47,6 +50,7 @@ function AreaNumber({ label, value, suffix = "%", min = 0, max = 100, onChange }
 
 export function CatalogProductBuilder({ categories, reference }: { categories: Array<{ id: string; name: string }>; reference?: { slug: string; brand: string; series: string; model: string } }) {
   const router = useRouter();
+  const [textileColor,setTextileColor]=useState("#ffffff");
   const [name, setName] = useState(reference ? `Carcasa ${reference.model}` : "");
   const [slug, setSlug] = useState(reference ? `carcasa-${reference.slug}` : "");
   const [slugEdited, setSlugEdited] = useState(Boolean(reference));
@@ -68,12 +72,25 @@ export function CatalogProductBuilder({ categories, reference }: { categories: A
     setMockups((current) => current.map((mockup) => mockup.id === id ? update(mockup) : mockup));
   }
 
+  function loadTextileTemplates() {
+    setMockups(current=>{
+      const next=[...current];
+      for(const t of textileTemplates){
+        const i=next.findIndex(v=>v.view===t.view);
+        if(i>=0&&next[i]!.asset)continue;
+        const preset={...makeMockup(t.view),name:t.name,templateUrl:t.url,asset:{id:t.url,url:t.url,name:t.name,mimeType:"image/webp",width:t.width,height:t.height},colorMask:defaultTextileColorMask(t.url),area:{...t.area,name:t.name,allowOverflow:false,exclusions:[]}};
+        if(i<0)next.push(preset);else next[i]=preset;
+      }
+      return next;
+    });
+  }
+
   function addToGallery(asset: AdminUploadedAsset) {
     setGallery([asset]);
   }
 
   function reset() {
-    setPublishing(false);
+    setPublishing(false);setTextileColor("#ffffff");
     setFormVersion(v => v + 1);
     setCategoryId(""); setReadyMade(false); setName(""); setSlug(""); setSlugEdited(false); setProductType(""); setCustomizable(true); setGallery([]); setMockups([makeMockup()]); setMessage(""); setCreated(undefined);
   }
@@ -123,7 +140,7 @@ export function CatalogProductBuilder({ categories, reference }: { categories: A
         },
         galleryAssetIds: gallery.map((asset) => asset.id),
         mockups: customizable ? mockups.map((mockup) => ({
-          assetId: mockup.asset!.id,
+          ...(mockup.templateUrl ? {templateUrl:mockup.templateUrl} : {assetId:mockup.asset!.id}),
           name: mockup.name,
           view: mockup.view,
           widthPx: mockup.asset!.width,
@@ -158,7 +175,7 @@ export function CatalogProductBuilder({ categories, reference }: { categories: A
 
   return (
     <form key={formVersion} className="catalog-builder" onSubmit={submit}>
-      <section className="builder-section"><h2>Nuevo producto</h2><div className="form-grid">          <label>Tipo de producto<select required value={productType} onChange={(event) => {const type=event.target.value;setProductType(type);setCategoryId(categories.find(category=>categoryMatchesType(category.name,type))?.id??"");setMockups(current=>current.map((item,index)=>index===0?{...item,name:type==="CASE"?"Posterior":type==="DRINKWARE"?"Envolvente":"Frente",view:type==="CASE"?"BACK":type==="DRINKWARE"?"WRAP":"FRONT"}:item));}}><option value="">Selecciona qué vas a vender</option><option value="TEXTILE">Camiseta o textil</option><option value="CASE">Carcasa de celular</option><option value="DRINKWARE">Mug, vaso o termo</option><option value="ACCESSORY">Accesorio</option><option value="OTHER">Otro producto</option></select></label></div></section>
+      <section className="builder-section"><h2>Nuevo producto</h2><div className="form-grid">          <label>Tipo de producto<select required value={productType} onChange={(event) => {const type=event.target.value;setProductType(type);setCategoryId(categories.find(category=>categoryMatchesType(category.name,type))?.id??"");setMockups(current=>(current.some(item=>!item.templateUrl)||type==="TEXTILE"?current.filter(item=>type==="TEXTILE"||!item.templateUrl):[makeMockup()]).filter((item,index)=>type==="TEXTILE"||index===0).map((item,index)=>index===0?{...item,name:type==="CASE"?"Posterior":type==="DRINKWARE"?"Envolvente":"Frente",view:type==="CASE"?"BACK":type==="DRINKWARE"?"WRAP":"FRONT"}:item));}}><option value="">Selecciona qué vas a vender</option><option value="TEXTILE">Camiseta o textil</option><option value="CASE">Carcasa de celular</option><option value="DRINKWARE">Mug, vaso o termo</option><option value="ACCESSORY">Accesorio</option><option value="OTHER">Otro producto</option></select></label></div></section>
       {productType && <>
       <section className="builder-section">
         <div className="builder-section-title"><span>01</span><div><h2>Información comercial</h2><p>Lo que verá el cliente en el catálogo y en la ficha.</p></div></div>
@@ -194,8 +211,8 @@ export function CatalogProductBuilder({ categories, reference }: { categories: A
           <label>Serie<input name="series" defaultValue={reference?.series} placeholder="Galaxy A, iPhone 15, Camiseta Premium…" /></label>
           <label>Modelo o referencia<input name="deviceModel" defaultValue={reference?.model} required={productType === "CASE"} placeholder="Galaxy A55, iPhone 15…" /></label><label>Tipo de carcasa<input required name="variantName" placeholder="TPU, rígida, 2D…" /></label></>}
 
-          <label>Material<input name="material" placeholder="TPU, algodón, cerámica…" /></label>
-          <label>Color<input name="color" placeholder="Blanco" /></label>{productType === "TEXTILE" && <label>Color visual<input name="colorHex" type="color" defaultValue="#ffffff"/></label>}
+          {productType === "TEXTILE" ? <TextileFabricField name="material"/> : <label>Material<input name="material" placeholder="TPU, algodón, cerámica…" /></label>}
+          <label>Color<input name="color" placeholder="Blanco" onChange={event=>{const hex=colorHexForName(event.target.value);if(hex)setTextileColor(hex);}} /></label>{productType === "TEXTILE" && <label>Color visual<input name="colorHex" type="color" value={textileColor} onChange={event=>setTextileColor(event.target.value)}/></label>}
 
           {productType !== "CASE" && <label>{productType === "TEXTILE" ? "Talla" : productType === "DRINKWARE" ? "Capacidad" : "Tamaño o medida (opcional)"}<input name="size" placeholder={productType === "TEXTILE" ? "M" : productType === "DRINKWARE" ? "11 oz" : "20 × 30 cm"}/></label>}
 
@@ -212,12 +229,13 @@ export function CatalogProductBuilder({ categories, reference }: { categories: A
 
       {customizable && <section className="builder-section">
         <div className="builder-section-title"><span>04</span><div><h2>2. Mockup personalizable</h2><p>Ajusta la zona completa de impresión y protege la cámara o el asa cuando sea necesario.</p></div></div>
+        {productType === "TEXTILE" && <div className="catalog-extra"><button type="button" className="button button-secondary" disabled={busy||pendingUploads>0} onClick={loadTextileTemplates}>Completar con vistas de camiseta base</button><p className="editor-hint">Añade las cuatro imágenes listas para colorear sin reemplazar tus fotos.</p></div>}
         <div className="admin-mockup-list">
           {mockups.map((mockup, index) => <article className="admin-mockup-editor" key={mockup.id}>
             <div className="admin-mockup-head"><div><span>Vista {index + 1}</span><h3>{mockup.name}</h3></div>{mockups.length > 1 && <button type="button" onClick={() => setMockups((current) => current.filter((item) => item.id !== mockup.id))}><Trash2 size={16} /> Quitar vista</button>}</div>
             <div className="admin-mockup-grid">
               <div>
-                <AdminImageUploader disabled={busy} onUploadChange={changeUploads} label="Imagen base del mockup" hint={productType === "TEXTILE" ? "Sube la camiseta blanca correspondiente a esta vista, preferiblemente sin fondo." : "Usa el producto vacío, visto de frente a la cámara."} value={mockup.asset} onUploaded={(asset) => { updateMockup(mockup.id, (current) => ({ ...current, asset, colorMask: undefined })); }} onRemove={() => updateMockup(mockup.id, (current) => ({ ...current, asset: undefined }))} />
+                <AdminImageUploader disabled={busy} onUploadChange={changeUploads} label="Imagen base del mockup" hint={productType === "TEXTILE" ? "Sube la camiseta blanca correspondiente a esta vista, preferiblemente sin fondo." : "Usa el producto vacío, visto de frente a la cámara."} value={mockup.asset} onUploaded={(asset) => { updateMockup(mockup.id, (current) => ({ ...current, asset, templateUrl:undefined, colorMask: undefined })); }} onRemove={() => updateMockup(mockup.id, (current) => ({ ...current, asset: undefined, templateUrl:undefined }))} />
                 {mockup.asset && <VisualAreaCalibrator src={mockup.asset.url} alt={`Previsualización de ${mockup.name}`} width={mockup.asset.width} height={mockup.asset.height} area={mockup.area} onAreaChange={next=>updateMockup(mockup.id,current=>({...current,area:{...current.area,...next}}))} exclusions={mockup.area.exclusions} onExclusionsChange={exclusions=>updateMockup(mockup.id,current=>({...current,area:{...current.area,exclusions}}))} />}
                 {productType === "TEXTILE" && mockup.asset && <TextileColorMaskEditor src={mockup.asset.url} width={mockup.asset.width} height={mockup.asset.height} mask={mockup.colorMask} onChange={colorMask=>updateMockup(mockup.id,current=>({...current,colorMask}))}/>}
               </div>

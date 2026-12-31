@@ -42,3 +42,28 @@ export function renderTextileBase(image: HTMLImageElement, width: number, height
     return {canvas,applied};
   } catch { return {canvas,applied:false}; }
 }
+
+/** Preview-only neutral fabric shading. Alpha of the art is preserved by source-atop.
+ * Never tint original artwork, never use the selected shirt color as a multiply filter,
+ * and never apply this effect to the print-ready PNG.
+ */
+export function textileShadingPixels(pixels: Uint8ClampedArray) {
+  for (let i=0;i<pixels.length;i+=4) {
+    const light=(pixels[i]!*.2126+pixels[i+1]!*.7152+pixels[i+2]!*.0722)/255;
+    const shadow=Math.max(0,Math.min(.25,(.98-light)*.75));
+    pixels[i+3]=Math.round(pixels[i+3]!*shadow);
+    pixels[i]=pixels[i+1]=pixels[i+2]=0;
+  }
+  return pixels;
+}
+
+export function renderTextileShading(image:HTMLImageElement,width:number,height:number) {
+  const canvas=document.createElement("canvas");canvas.width=width;canvas.height=height;
+  const context=canvas.getContext("2d");if(!context)return undefined;
+  try {
+    context.drawImage(image,0,0,width,height);
+    const pixels=context.getImageData(0,0,width,height);
+    textileShadingPixels(pixels.data);context.putImageData(pixels,0,0);
+    return canvas;
+  }catch{return undefined;}
+}
