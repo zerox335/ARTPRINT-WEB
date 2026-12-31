@@ -136,7 +136,7 @@ export async function createOrder(raw: CreateOrderInput, user: AuthenticatedUser
             productId: product.id,
             variantId: variant.id,
             skuSnapshot: variant.sku,
-            productSnapshot: { id: product.id, name: product.name, slug: product.slug, imageUrl: product.imageUrl, basePrice: product.basePrice, ...(customization ? { printLayoutVersion: 1, printAreas: product.printAreas.filter(area=>customization.elements.some(element=>element.printAreaId===area.id)) } : {}) },
+            productSnapshot: { id: product.id, name: product.name, slug: product.slug, categorySlug: product.categorySlug, categoryName: product.categoryName, imageUrl: product.imageUrl, technique: item.technique, basePrice: product.basePrice, ...(customization ? { printLayoutVersion: 1, printAreas: product.printAreas.filter(area=>customization.elements.some(element=>element.printAreaId===area.id)) } : {}) },
             variantSnapshot: variant,
             customizationSnapshot: customization ?? undefined,
             quantity: item.quantity,
