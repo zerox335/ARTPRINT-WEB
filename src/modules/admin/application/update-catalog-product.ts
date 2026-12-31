@@ -127,6 +127,9 @@ export async function updateCatalogProduct(productId: string, input: CatalogProd
     await transaction.productVariant.updateMany({ where: { productId, active: true, ...(includedExistingVariantIds.length ? { id: { notIn: includedExistingVariantIds } } : {}) }, data: { active: false } });
     const newVariants: Prisma.ProductVariantCreateManyInput[] = [];
     const newStock: Prisma.InventoryCreateManyInput[] = [];
+    // Group identical inventory changes so a 120-row edit with the same
+    // quantity requires one UPDATE instead of 120 sequential database trips.
+    const stockUpdates = new Map<string, { ids: string[]; tracked: boolean; quantity: number }>();
     for (const variant of input.variants) {
       const data = { productId, sku: variant.sku, name: variant.name, color: variant.color ?? null, colorHex: variant.colorHex ?? null, size: variant.size ?? null, material: variant.material ?? null, technique: variant.technique ?? null, priceModifier: variant.priceModifier, active: variant.active };
       if (!variant.id) {
@@ -145,10 +148,21 @@ export async function updateCatalogProduct(productId: string, input: CatalogProd
         await transaction.productVariant.update({ where: { id: variant.id }, data });
       }
       if (!stock) newStock.push({ variantId: variant.id, tracked: variant.trackInventory, quantity: variant.quantity });
-      else if (stockChanged) await transaction.inventory.update({ where: { variantId: variant.id }, data: { tracked: variant.trackInventory, quantity: variant.quantity } });
+      else if (stockChanged) {
+        const key = `${variant.trackInventory}:${variant.quantity}`;
+        const group = stockUpdates.get(key) ?? { ids: [], tracked: variant.trackInventory, quantity: variant.quantity };
+        group.ids.push(variant.id);
+        stockUpdates.set(key, group);
+      }
     }
     if (newVariants.length) await transaction.productVariant.createMany({ data: newVariants });
     if (newStock.length) await transaction.inventory.createMany({ data: newStock });
+    for (const group of stockUpdates.values()) {
+      await transaction.inventory.updateMany({
+        where: { variantId: { in: group.ids } },
+        data: { tracked: group.tracked, quantity: group.quantity },
+      });
+    }
 
     for (const mockup of preparedMockups) {
       const mockupData = { productId, name: mockup.name, view: mockup.view, imageUrl: mockup.imageUrl, widthPx: mockup.widthPx ?? 1024, heightPx: mockup.heightPx ?? 1024, position: mockup.position };

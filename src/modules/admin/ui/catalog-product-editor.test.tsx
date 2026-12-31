@@ -55,3 +55,20 @@ it("prepares the full 120-combination shirt matrix in a single operation",()=>{
     expect(screen.getAllByLabelText("Precio final (COP)").map(el=>Number((el as HTMLInputElement).value))).toEqual(Array(8).fill(price));
   }
 });
+
+it("updates stock in bulk for active filtered variants only, including variants beyond the first page",()=>{
+  const seed={...initial,variants:[{...initial.variants[0]!,material:"Algodón 100%",quantity:2},{...initial.variants[0]!,key:"hidden",id:"hidden",sku:"HIDDEN",name:"Oculta",material:"Algodón 100%",active:false,quantity:3}]};
+  render(<CatalogProductEditor initial={seed} categories={[{id:"textiles",name:"Textiles"}]}/>);
+  fireEvent.change(screen.getByLabelText("Unidades físicas por variante"),{target:{value:"10"}});
+  fireEvent.click(screen.getByRole("button",{name:"Aplicar inventario a 1 variantes activas"}));
+  const quantities=screen.getAllByLabelText(/^Unidades físicas0 reservadas/).map(input=>Number((input as HTMLInputElement).value));
+  expect(quantities).toEqual([10,3]);
+  expect(screen.getByText(/Inventario preparado: 10 unidades físicas/)).toBeTruthy();
+});
+it("does not reduce physical inventory below reserved units",()=>{
+  render(<CatalogProductEditor initial={{...initial,variants:[{...initial.variants[0]!,quantity:20,reserved:12}]}} categories={[{id:"textiles",name:"Textiles"}]}/>);
+  fireEvent.change(screen.getByLabelText("Unidades físicas por variante"),{target:{value:"10"}});
+  fireEvent.click(screen.getByRole("button",{name:"Aplicar inventario a 1 variantes activas"}));
+  expect(screen.getByText(/cantidad es inferior a las reservas/)).toBeTruthy();
+  expect((screen.getByLabelText(/^Unidades físicas12 reservadas/) as HTMLInputElement).value).toBe("20");
+});
