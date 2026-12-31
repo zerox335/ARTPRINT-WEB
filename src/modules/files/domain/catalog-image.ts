@@ -18,7 +18,7 @@ function isRaster(bytes: Buffer): boolean {
 
 /** Only used for signed-in administrators. Always re-encode; never publish raw SVG or other untrusted markup. */
 export async function normalizeCatalogImage(file: File) {
-  if (!file.size || file.size > MAX_BYTES) throw new UploadValidationError("La imagen debe pesar menos de 3,8 MB después de optimizarla.");
+  if (!file.size || file.size > 12 * 1024 * 1024) throw new UploadValidationError("La imagen original debe pesar menos de 12 MB.");
   const bytes = Buffer.from(await file.arrayBuffer());
   if (!isRaster(bytes)) throw new UploadValidationError("No conseguimos leer este formato. Prueba abrirlo en tu editor y exportarlo como PNG o JPG.");
   try {

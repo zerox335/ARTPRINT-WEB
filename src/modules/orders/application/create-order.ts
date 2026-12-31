@@ -1,3 +1,4 @@
+import { expireNequiReservations } from "@/src/modules/inventory/application/expire-reservations";
 import { getStoreSettings } from "@/src/modules/settings/infrastructure/store-settings";
 import type { ShippingSettings } from "@/src/modules/settings/domain/store-settings";
 import type { PriceQuote } from "@/src/modules/pricing/domain/price-engine";
@@ -87,6 +88,7 @@ export async function createOrder(raw: CreateOrderInput, user: AuthenticatedUser
     return { order: existing, checkoutUrl: existing.payments[0]?.checkoutUrl ?? null, reused: true };
   }
 
+  await expireNequiReservations();
   const settings = await getStoreSettings();
   if (manual && !settings.nequiNumber) throw new Error("NEQUI_NOT_CONFIGURED");
   const guestHash = await guestAssetHash();
@@ -120,6 +122,7 @@ export async function createOrder(raw: CreateOrderInput, user: AuthenticatedUser
       data: {
         number,
         stockManaged: true,
+        ...(manual ? { reservationExpiresAt: new Date(Date.now()+env.NEQUI_RESERVATION_HOURS*3600000) } : {}),
         userId: user.id,
         status: "PENDING_PAYMENT",
         subtotal,

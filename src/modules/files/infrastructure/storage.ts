@@ -1,5 +1,5 @@
-import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { mkdir, readFile, writeFile, rm } from "node:fs/promises";
 import path from "node:path";
 import type { ObjectStorage, StoreObjectInput, StoredObject } from "@/src/modules/files/domain/object-storage";
 import { env } from "@/src/shared/env";
@@ -23,6 +23,11 @@ export class LocalObjectStorage implements ObjectStorage {
     });
     await writeFile(`${target}.content-type`, input.contentType, { flag: "w" });
     return { key: input.key };
+  }
+
+  async remove(key: string) {
+    const target=safeLocalPath(this.root,key);
+    await Promise.all([rm(target,{force:true}),rm(target+".content-type",{force:true})]);
   }
 
   async get(key: string) {
@@ -62,6 +67,10 @@ export class S3ObjectStorage implements ObjectStorage {
       ...(this.supabaseEndpoint ? {} : { ServerSideEncryption: "AES256" as const }),
     }));
     return { key: input.key, etag: response.ETag };
+  }
+
+  async remove(key: string) {
+    await this.client.send(new DeleteObjectCommand({Bucket:env.S3_BUCKET?.trim(),Key:key}));
   }
 
   async get(key: string) {

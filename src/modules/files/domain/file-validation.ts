@@ -3,7 +3,6 @@ import path from "node:path";
 import sharp from "sharp";
 
 const MAX_FILE_BYTES = 12 * 1024 * 1024;
-const allowedExtensions = new Set([".png", ".jpg", ".jpeg", ".webp", ".svg"]);
 
 export class UploadValidationError extends Error {}
 
@@ -32,13 +31,12 @@ function isWebp(bytes: Buffer): boolean {
 function validateSvg(bytes: Buffer): void {
   const source = bytes.toString("utf8");
   if (!/^\s*<svg[\s>]/i.test(source)) throw new UploadValidationError("El archivo no es un SVG válido");
-  const dangerous = /<script|<foreignObject|<!DOCTYPE|<!ENTITY|\son\w+\s*=|(?:href|src)\s*=\s*["'](?:https?:|data:|javascript:)/i;
+  const dangerous = /<script|<foreignObject|<!DOCTYPE|<!ENTITY|<\?|<animate|<set[\s>]|<iframe|<object|<embed|<image[\s>]|<style[\s>]|\son\w+\s*=|(?:href|src)\s*=\s*["'](?!#)|url\s*\(\s*["']?(?!#)|javascript:|data:/i;
   if (dangerous.test(source)) throw new UploadValidationError("El SVG contiene contenido no permitido");
 }
 
 export async function validateUploadedImage(file: File): Promise<ValidatedUpload> {
   const extension = path.extname(file.name).toLowerCase();
-  if (!allowedExtensions.has(extension)) throw new UploadValidationError("Formato no permitido. Usa PNG, JPG, WEBP o SVG seguro");
   if (file.size < 1 || file.size > MAX_FILE_BYTES) throw new UploadValidationError("El archivo debe pesar entre 1 byte y 12 MB");
   const bytes = Buffer.from(await file.arrayBuffer());
 
@@ -54,7 +52,7 @@ export async function validateUploadedImage(file: File): Promise<ValidatedUpload
   } else if (isWebp(bytes)) {
     mimeType = "image/webp";
     normalizedExtension = ".webp";
-  } else if (file.type === "image/svg+xml" && extension === ".svg") {
+  } else if ((file.type === "image/svg+xml" || extension === ".svg")) {
     validateSvg(bytes);
     mimeType = "image/svg+xml";
     normalizedExtension = ".svg";

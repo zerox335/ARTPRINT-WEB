@@ -21,7 +21,7 @@ export async function GET(_: Request, context: { params: Promise<{ id: string }>
   }
   const object = await readUpload(asset);
   if (!object) return missing();
-  return new NextResponse(object.bytes as BodyInit, {
+  return new NextResponse(new ReadableStream<Uint8Array>({start(controller){ for(let offset=0;offset<object.bytes.length;offset+=256*1024) controller.enqueue(object.bytes.subarray(offset,offset+256*1024)); controller.close(); }}), {
     headers: { "Content-Type": object.contentType, "Content-Disposition": "inline", "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox" },
   });
 }

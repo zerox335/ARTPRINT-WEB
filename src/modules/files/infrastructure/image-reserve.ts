@@ -42,5 +42,5 @@ export async function readUpload(asset: { id: string; storageKey: string; mimeTy
   if (!asset.storageKey.startsWith(prefix)) return objectStorage().get(asset.storageKey);
   const [row] = await prisma.$queryRaw<{ body: Uint8Array }[]>`
     SELECT body FROM artprint_private.image_reserve WHERE asset_id = ${asset.id}`;
-  return row ? { bytes: row.body, contentType: asset.mimeType } : null;
+  return row ? { bytes: row.body, contentType: asset.mimeType } : objectStorage().get(asset.storageKey.slice(prefix.length));
 }

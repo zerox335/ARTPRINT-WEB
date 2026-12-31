@@ -370,10 +370,12 @@ model Order {
   payments        Payment[]
   statusHistory   OrderStatusHistory[]
   stockManaged    Boolean @default(false)
+  reservationExpiresAt DateTime?
   reservations    InventoryReservation[]
 
   @@index([userId, createdAt])
   @@index([status, createdAt])
+  @@index([status, reservationExpiresAt])
 }
 
 model OrderItem {

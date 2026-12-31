@@ -1,3 +1,5 @@
+import { Prisma } from "@prisma/client";
+import { searchTerms } from "@/src/modules/catalog/domain/search";
 import { readMaskGeometry, readTextileColorMask } from "@/src/modules/catalog/domain/print-mask";
 import { defaultTextileColorMask } from "@/src/modules/catalog/domain/mockup-views";
 import type { CatalogRepository, PrintExclusionView, ProductView } from "@/src/modules/catalog/domain/catalog";
@@ -21,17 +23,27 @@ function parsePrintExclusions(metadata: Record<string, unknown>): Record<string,
   }));
 }
 
-async function loadDbProducts(where?: { slug?: string; variantId?: string; category?: string; query?: string }) {
+function dbProductWhere(where?: { slug?: string; variantId?: string; category?: string; query?: string }): Prisma.ProductWhereInput {
+  const contains = (term: string) => ({ contains: term, mode: "insensitive" as const });
+  return {
+    status: "ACTIVE",
+    category: { active: true, ...(where?.category ? { slug: where.category } : {}) },
+    ...(where?.slug ? { slug: where.slug } : {}),
+    ...(where?.variantId ? { variants: { some: { id: where.variantId, active: true } } } : {}),
+    AND: searchTerms(where?.query).map(terms => ({ OR: terms.flatMap(term => [
+      { name: contains(term) }, { shortDescription: contains(term) }, { description: contains(term) },
+      { category: { name: contains(term) } },
+      { variants: { some: { active: true, OR: [{sku: contains(term)}, {name: contains(term)}, {material: contains(term)}] } } },
+    ]) })),
+  };
+}
+
+async function loadDbProducts(where?: { slug?: string; variantId?: string; category?: string; query?: string }, paging?: { skip?: number; take: number }) {
   return prisma.product.findMany({
-    where: {
-      status: "ACTIVE",
-      category: { active: true, ...(where?.category ? { slug: where.category } : {}) },
-      ...(where?.slug ? { slug: where.slug } : {}),
-      ...(where?.variantId ? { variants: { some: { id: where.variantId, active: true } } } : {}),
-      ...(where?.query ? { OR: [{ name: { contains: where.query, mode: "insensitive" as const } }, { shortDescription: { contains: where.query, mode: "insensitive" as const } }] } : {}),
-    },
+    where: dbProductWhere(where),
+    ...paging,
     include: { category: true, variants: { where: { active: true }, include: { inventory: true }, orderBy: { name: "asc" } }, images: { orderBy: { position: "asc" } }, mockups: { orderBy: { position: "asc" }, include: { printAreas: true } } },
-    orderBy: [{ featured: "desc" }, { createdAt: "desc" }],
+    orderBy: [{ featured: "desc" }, { createdAt: "desc" }, { id: "asc" }],
   });
 }
 
@@ -90,6 +102,21 @@ class HybridCatalogRepository implements CatalogRepository {
       async () => (await loadDbProducts(filters)).map(mapProduct).filter((product) => (filters?.readyMade === undefined || Boolean(product.readyMade) === filters.readyMade) && (!filters?.theme || product.designTheme === filters.theme)),
       () => demoCatalog.listProducts(filters),
     );
+  }
+  async listPage(filters: { category?: string; query?: string }, requestedPage: number, pageSize = 24) {
+    const size = Math.min(48, Math.max(1, pageSize));
+    return this.withFallback(async () => {
+      const total = await prisma.product.count({ where: dbProductWhere(filters) });
+      const pageCount = Math.max(1, Math.ceil(total / size));
+      const page = Math.min(Math.max(1, requestedPage), pageCount);
+      const products = (await loadDbProducts(filters, { skip: (page-1)*size, take: size })).map(mapProduct);
+      return { products, total, pageCount, page };
+    }, async () => {
+      const all = await demoCatalog.listProducts(filters);
+      const pageCount = Math.max(1, Math.ceil(all.length / size));
+      const page = Math.min(Math.max(1, requestedPage), pageCount);
+      return { products: all.slice((page-1)*size, page*size), total: all.length, pageCount, page };
+    });
   }
   findBySlug(slug: string) { return this.withFallback(async () => { const [product] = await loadDbProducts({ slug }); return product ? mapProduct(product) : null; }, () => demoCatalog.findBySlug(slug)); }
   findByVariantId(variantId: string) { return this.withFallback(async () => { const [product] = await loadDbProducts({ variantId }); return product ? mapProduct(product) : null; }, () => demoCatalog.findByVariantId(variantId)); }

@@ -1,5 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { ZodError } from "zod";
+import { createHash } from "node:crypto";
+import { prisma } from "@/src/infrastructure/database/prisma";
 import { env } from "@/src/shared/env";
 
 export function apiError(error: unknown): NextResponse {
@@ -14,7 +16,7 @@ export function apiError(error: unknown): NextResponse {
   if (error instanceof Error && error.message === "OUT_OF_STOCK") return NextResponse.json({ error: "OUT_OF_STOCK", message: "No hay suficientes unidades disponibles. Actualiza tu carrito." }, { status: 409 });
   if (error instanceof Error && error.message === "INVALID_ASSET") return NextResponse.json({ error: "INVALID_ASSET", message: "Vuelve a cargar tus imágenes de personalización." }, { status: 400 });
   if (error instanceof Error && error.message === "INVALID_DESIGN") return NextResponse.json({ error: "INVALID_DESIGN", message: "Revisa las áreas y la técnica de tu diseño antes de comprar." }, { status: 400 });
-  if (error instanceof Error && error.message === "RATE_LIMITED") return NextResponse.json({ error: "RATE_LIMITED", message: "Has cargado muchas imágenes. Espera un momento e inténtalo de nuevo" }, { status: 429 });
+  if (error instanceof Error && error.message === "RATE_LIMITED") return NextResponse.json({ error: "RATE_LIMITED", message: "Demasiadas solicitudes. Espera un momento e inténtalo de nuevo" }, { status: 429 });
   console.error("Unhandled API error", error instanceof Error ? { name: error.name, message: error.message } : { error: "unknown" });
   return NextResponse.json({ error: "INTERNAL_ERROR", message: "No pudimos completar la solicitud" }, { status: 500 });
 }
@@ -33,7 +35,13 @@ export function assertSameOrigin(request: NextRequest): void {
 
 const rateBuckets = new Map<string, { hits: number; resetAt: number }>();
 
-export function assertRateLimit(key: string, limit: number, windowMs: number): void {
+export async function assertRateLimit(key: string, limit: number, windowMs: number): Promise<void> {
+  if (process.env.NODE_ENV !== "test" && env.DEMO_MODE !== "true" && env.DATABASE_URL) {
+    const hash = createHash("sha256").update(key).digest("hex");
+    const [row] = await prisma.$queryRaw<{hits: number}[]>`INSERT INTO artprint_private.rate_limit(key,hits,reset_at) VALUES (${hash},1,NOW()+${windowMs} * interval '1 millisecond') ON CONFLICT(key) DO UPDATE SET hits=CASE WHEN rate_limit.reset_at <= NOW() THEN 1 ELSE rate_limit.hits+1 END, reset_at=CASE WHEN rate_limit.reset_at <= NOW() THEN EXCLUDED.reset_at ELSE rate_limit.reset_at END RETURNING hits`;
+    if (!row || row.hits > limit) throw new Error("RATE_LIMITED");
+    return;
+  }
   const now = Date.now();
   const bucket = rateBuckets.get(key);
   if (!bucket || bucket.resetAt <= now) {

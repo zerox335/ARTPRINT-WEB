@@ -42,7 +42,7 @@ export async function prepareCatalogImage(file: File): Promise<File> {
   } catch {
     // TIFF/AVIF and other raster formats that the browser cannot decode
     // may still be read by the server's existing Sharp decoder.
-    if (file.size <= MAX_UPLOAD_BYTES) return canonical;
+    if (file.size <= 12 * 1024 * 1024) return canonical;
     throw new Error("Tu navegador no puede abrir esta imagen y pesa demasiado para convertirla en el servidor. Exporta a PNG o JPG.");
   }
   try {

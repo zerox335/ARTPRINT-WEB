@@ -13,7 +13,7 @@ export async function ProductCard({ product, canEdit = false }: { product: Produ
     <article className="product-card">
       <Link href={`/productos/${product.slug}`} className="product-image-wrap">
         {product.badge && <span className="product-badge">{product.badge}</span>}
-        <Image src={product.imageUrl} alt={product.name} width={800} height={900} className="product-image" />
+        <Image src={product.imageUrl} alt={product.name} width={800} height={900} sizes="(max-width: 600px) 50vw, (max-width: 1000px) 33vw, 300px" className="product-image" />
         <span className="product-arrow" aria-hidden="true"><ArrowUpRight size={20} /></span>
       </Link>
       <div className="product-card-body">

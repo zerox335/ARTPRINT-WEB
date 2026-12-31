@@ -1,9 +1,10 @@
 "use client";
 
+import { uploadImageFile } from "@/src/modules/files/application/upload-client";
 import Konva from "konva";
 import NextImage from "next/image";
 import { Group, Image as KonvaImage, Layer, Path, Stage, Text, Transformer } from "react-konva";
-import { ImagePlus, Minus, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { ImagePlus, Minus, Plus, RefreshCw, Trash2, Type, Undo2, RotateCw } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { PrintAreaView, ProductView } from "@/src/modules/catalog/domain/catalog";
 import { coverImage, centerImage } from "@/src/modules/customization/domain/image-fit";
@@ -37,16 +38,16 @@ function hydrateElements(elements: readonly CustomizationSpec["elements"][number
 }
 
 function useHtmlImage(src?: string) {
-  const [image, setImage] = useState<HTMLImageElement | null>(null);
+  const [loaded, setLoaded] = useState<{src:string;image:HTMLImageElement} | null>(null);
   useEffect(() => {
     if (!src) return;
     const next = new window.Image();
     next.crossOrigin = "anonymous";
-    next.onload = () => setImage(next);
+    next.onload = () => setLoaded({src,image:next});
     next.src = src;
     return () => { next.onload = null; };
   }, [src]);
-  return image;
+  return loaded?.src===src ? loaded?.image??null : null;
 }
 
 function localImageSize(sourceUrl: string): Promise<{ width: number; height: number }> {
@@ -58,8 +59,9 @@ function localImageSize(sourceUrl: string): Promise<{ width: number; height: num
   });
 }
 
-function EditorImage({ element, selected, onSelect, onChange, onSelectedNode }: { element: Extract<EditorElement, { type: "IMAGE" }>; selected: boolean; onSelect: () => void; onChange: (updates: Partial<EditorElement>) => void; onSelectedNode: (node: Konva.Node)=>void }) {
+function EditorImage({ element, selected, onSelect, onChange, onSelectedNode, onDimensions }: { element: Extract<EditorElement, { type: "IMAGE" }>; selected: boolean; onSelect: () => void; onChange: (updates: Partial<EditorElement>) => void; onSelectedNode: (node: Konva.Node)=>void; onDimensions: (id:string,width:number,height:number)=>void }) {
   const image = useHtmlImage(element.sourceUrl);
+  useEffect(()=>{if(image)onDimensions(element.id,image.naturalWidth,image.naturalHeight);},[image,element.id,onDimensions]);
   const nodeRef = useRef<Konva.Image>(null);
   useEffect(() => { if (selected && image && nodeRef.current) onSelectedNode(nodeRef.current); }, [image, selected, onSelectedNode]);
   return <>{image && <KonvaImage ref={nodeRef} image={image} {...element} draggable onClick={onSelect} onTap={onSelect} onDragEnd={(event) => onChange({ x: event.target.x(), y: event.target.y() })} onTransformEnd={() => { const node = nodeRef.current; if (node) onChange({ x: node.x(), y: node.y(), scaleX: Math.min(20,Math.max(.01,node.scaleX())), scaleY: Math.min(20,Math.max(.01,node.scaleY())), rotation: ((node.rotation()+180)%360+360)%360-180 }); }} />}</>;
@@ -95,7 +97,8 @@ export default function DesignEditor({ product, area, variantColor, initialEleme
     transformerRef.current?.nodes([node]);
     transformerRef.current?.getLayer()?.batchDraw();
   }, []);
-  const [elements, setElements] = useState<EditorElement[]>(() => {
+  const [history, setHistory] = useState<{past:EditorElement[][];present:EditorElement[]}>(() => {
+    const initial=():EditorElement[]=>{
     if (initialElements.length) return hydrateElements(initialElements.filter(element=>product.printAreas.some(a=>a.id===element.printAreaId)));
     try {
       const saved = window.localStorage.getItem(draftKey);
@@ -107,13 +110,19 @@ export default function DesignEditor({ product, area, variantColor, initialEleme
       window.localStorage.removeItem(draftKey);
     }
     return [];
+    };return {past:[],present:initial()};
   });
+  const elements=history.present;
+  const [sourceDimensions,setSourceDimensions]=useState<Record<string,{width:number;height:number}>>({});
+  const rememberDimensions=useCallback((id:string,w:number,h:number)=>setSourceDimensions(current=>current[id]?.width===w&&current[id]?.height===h?current:{...current,[id]:{width:w,height:h}}),[]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState("");
   const isDrinkware = product.categorySlug === "mugs-termos";
 
-  const applyElements = setElements;
+  const applyElements = (update:(previous:EditorElement[])=>EditorElement[]) => setHistory(current=>({past:[...current.past.slice(-19),current.present],present:update(current.present)}));
+  function undo(){setHistory(current=>current.past.length?{past:current.past.slice(0,-1),present:current.past.at(-1)!}:current);setSelectedId(null);}
+
 
   useEffect(() => {
     if (!wrapRef.current) return;
@@ -156,18 +165,15 @@ export default function DesignEditor({ product, area, variantColor, initialEleme
         const dimensions = await localImageSize(sourceUrl);
         asset = { id: `preview-${crypto.randomUUID()}`, ...dimensions };
       } else {
-        const form = new FormData(); form.set("file", file);
-        const response = await fetch("/api/uploads", { method: "POST", body: form });
-        const data = await response.json() as { asset?: { id: string; width?: number; height?: number; url?:string }; message?: string };
-        if (!response.ok || !data.asset) throw new Error(data.message ?? "No pudimos cargar la imagen");
-        asset = data.asset;
+        asset = await uploadImageFile(file);
       }
       const dimensions=asset.width&&asset.height?{width:asset.width,height:asset.height}:await localImageSize(sourceUrl);
       const fitted=coverImage(areaRect,dimensions.width,dimensions.height);
       const id=crypto.randomUUID();
-      if(previewOnly)localObjectUrls.current.push(sourceUrl);else URL.revokeObjectURL(sourceUrl);
+      localObjectUrls.current.push(sourceUrl);
+      rememberDimensions(id,dimensions.width,dimensions.height);
       // New upload replaces this view only. Other real views remain intact.
-      applyElements(current=>[...current.filter(element=>element.printAreaId!==area.id),{id,type:"IMAGE",printAreaId:area.id,...fitted,layerIndex:0,assetId:asset.id,originalStorageKey:previewOnly?"preview-only":"server-canonicalized",sourceUrl:previewOnly?sourceUrl:`/api/uploads/${encodeURIComponent(asset.id)}`}]);
+      applyElements(current=>[...current.filter(element=>element.printAreaId!==area.id||element.type!=="IMAGE"),{id,type:"IMAGE",printAreaId:area.id,...fitted,layerIndex:0,assetId:asset.id,originalStorageKey:previewOnly?"preview-only":"server-canonicalized",sourceUrl}]);
       setSelectedId(id);
     } catch (error) {
       URL.revokeObjectURL(sourceUrl);
@@ -179,6 +185,29 @@ export default function DesignEditor({ product, area, variantColor, initialEleme
   const visible=elements.filter(element=>element.printAreaId===area.id).sort((a,b)=>a.layerIndex-b.layerIndex);
   const selectedElement=visible.find(element=>element.id===selectedId)??[...visible].reverse().find(element=>element.type==="IMAGE")??visible.at(-1);
   const selectedImage=selectedElement?.type==="IMAGE"?selectedElement:undefined;
+  const selectedText=selectedElement?.type==="TEXT"?selectedElement:undefined;
+  const imageSource=selectedImage?sourceDimensions[selectedImage.id]:undefined;
+  const effectiveDpi=selectedImage&&imageSource ? Math.floor(Math.min(
+    imageSource.width/(selectedImage.width*selectedImage.scaleX/areaRect.width*area.realWidthCm/2.54),
+    imageSource.height/(selectedImage.height*selectedImage.scaleY/areaRect.height*area.realHeightCm/2.54)
+  )) : undefined;
+  function addText(){
+    const old=visible.find(e=>e.type==="TEXT");
+    if(old){setSelectedId(old.id);return;}
+    const id=crypto.randomUUID();
+    applyElements(current=>[...current,{id,type:"TEXT",printAreaId:area.id,x:areaRect.x,y:areaRect.y+areaRect.height/3,width:areaRect.width,height:Math.min(90,areaRect.height*.45),scaleX:1,scaleY:1,rotation:0,layerIndex:1,content:"Tu texto",fontFamily:"Arial",fill:"#202124",align:"center"}]);
+    setSelectedId(id);
+  }
+  function rotateSelected(){
+    if(!selectedElement)return;
+    const rotation=((selectedElement.rotation+90+180)%360+360)%360-180;
+    updateElement(selectedElement.id,{rotation,...centerImage(areaRect,{...selectedElement,rotation})});
+  }
+  function removeSelected(){
+    if(!selectedElement)return;
+    applyElements(current=>current.filter(element=>element.id!==selectedElement.id));
+    setSelectedId(null);
+  }
   const coverScale=selectedImage?Math.max(areaRect.width/selectedImage.width,areaRect.height/selectedImage.height):1;
   const zoom=selectedImage?Math.round(selectedImage.scaleX/coverScale*100):100;
   function setZoom(percent:number){
@@ -227,11 +256,11 @@ export default function DesignEditor({ product, area, variantColor, initialEleme
           {!visible.length&&exclusionRects.map(exclusion=><Path key={exclusion.id} data={maskPath(exclusion)} stroke="#ff5674" strokeWidth={2} dash={[6,5]}/>)}
         </Layer>
         <Layer>
-          <MaskGroups clips={maskClips}>{visible.map(element=>element.type==="IMAGE"?<EditorImage key={element.id} element={element} selected={selectedElement?.id===element.id} onSelectedNode={attachTransformer} onSelect={()=>setSelectedId(element.id)} onChange={updates=>updateElement(element.id,updates)}/>:<EditorText key={element.id} element={element} selected={selectedElement?.id===element.id} onSelectedNode={attachTransformer} onSelect={()=>setSelectedId(element.id)} onChange={updates=>updateElement(element.id,updates)}/>)}</MaskGroups>
+          <MaskGroups clips={maskClips}>{visible.map(element=>element.type==="IMAGE"?<EditorImage key={element.id} element={element} selected={selectedElement?.id===element.id} onDimensions={rememberDimensions} onSelectedNode={attachTransformer} onSelect={()=>setSelectedId(element.id)} onChange={updates=>updateElement(element.id,updates)}/>:<EditorText key={element.id} element={element} selected={selectedElement?.id===element.id} onSelectedNode={attachTransformer} onSelect={()=>setSelectedId(element.id)} onChange={updates=>updateElement(element.id,updates)}/>)}</MaskGroups>
           {shade && <KonvaImage image={shade} width={width} height={height} x={area.mirrorMockup?width:0} scaleX={area.mirrorMockup?-1:1} listening={false} globalCompositeOperation="source-atop"/>}
         </Layer>
         <Layer>
-          {selectedImage&&<Transformer key={selectedImage.id} ref={transformerRef} rotateEnabled flipEnabled={false} keepRatio enabledAnchors={["top-left","top-right","bottom-left","bottom-right"]} anchorSize={16} borderStrokeWidth={2} rotateAnchorOffset={28} boundBoxFunc={(oldBox,newBox)=>newBox.width<10||newBox.height<10?oldBox:newBox}/>}
+          {selectedElement&&<Transformer key={selectedElement.id} ref={transformerRef} rotateEnabled flipEnabled={false} keepRatio enabledAnchors={["top-left","top-right","bottom-left","bottom-right"]} anchorSize={16} borderStrokeWidth={2} rotateAnchorOffset={28} boundBoxFunc={(oldBox,newBox)=>newBox.width<10||newBox.height<10?oldBox:newBox}/>}
         </Layer>
       </Stage>
       {!visible.length&&<span className="print-area-label">Área disponible para tu imagen</span>}
@@ -240,16 +269,19 @@ export default function DesignEditor({ product, area, variantColor, initialEleme
   </>;
 
   return <div className="design-editor simple-design-editor">
-    <label className={`simple-upload-button button button-gradient${uploading?" disabled":""}`}>
-      <ImagePlus size={20}/><span>{uploading?"Cargando imagen…":visible.length?"Cambiar imagen":"Subir mi imagen"}</span>
+    <div className="editor-upload-tools"><label className={`simple-upload-button button button-gradient${uploading?" disabled":""}`}>
+      <ImagePlus size={20}/><span>{uploading?"Cargando imagen…":visible.some(e=>e.type==="IMAGE")?"Cambiar imagen":"Subir mi imagen"}</span>
       <input type="file" accept={previewOnly?"image/png,image/jpeg,image/webp":"image/png,image/jpeg,image/webp,image/svg+xml,.svg"} disabled={uploading} onChange={event=>{const file=event.target.files?.[0];event.target.value="";void uploadImage(file);}}/>
-    </label>
+    </label><button type="button" className="button button-secondary" disabled={uploading} onClick={addText}><Type size={18}/> Agregar texto</button><button type="button" className="button button-secondary" disabled={!history.past.length||uploading} aria-label="Deshacer cambio" onClick={undo}><Undo2 size={18}/> Deshacer</button></div>
     {canvas}
     {selectedImage&&<div className="simple-image-controls">
       <div className="element-scale-control"><span>Tamaño</span><button type="button" onClick={()=>setZoom(zoom-10)} disabled={zoom<=25} aria-label="Reducir imagen"><Minus size={16}/></button><input type="range" min="25" max={Math.max(300,zoom)} step="5" value={zoom} onChange={event=>setZoom(Number(event.target.value))} aria-label="Tamaño de la imagen"/><button type="button" onClick={()=>setZoom(zoom+10)} disabled={zoom>=300} aria-label="Ampliar imagen"><Plus size={16}/></button></div>
-      <div className="simple-image-actions"><button type="button" onClick={resetImage}><RefreshCw size={15}/> Ajustar a toda el área</button><button type="button" onClick={centerSelected}>Centrar</button><button type="button" className="danger-tool" onClick={removeViewDesign}><Trash2 size={15}/> Quitar</button></div>
+      <div className="simple-image-actions"><button type="button" onClick={resetImage}><RefreshCw size={15}/> Ajustar a toda el área</button><button type="button" onClick={centerSelected}>Centrar</button><button type="button" className="danger-tool" onClick={removeSelected}><Trash2 size={15}/> Quitar</button></div>
     </div>}
-    {visible.length&&!selectedImage?<button type="button" className="button button-secondary" onClick={removeViewDesign}><Trash2 size={15}/> Quitar diseño anterior</button>:null}
+    {visible.length>1&&<div className="simple-image-actions">{visible.map(element=><button type="button" key={element.id} aria-pressed={selectedElement?.id===element.id} onClick={()=>setSelectedId(element.id)}>{element.type==="IMAGE"?"Editar imagen":"Editar texto"}</button>)}</div>}
+    {selectedText&&<div className="editor-text-controls"><label>Texto<input value={selectedText.content} maxLength={300} onChange={e=>updateElement(selectedText.id,{content:e.target.value||" "})}/></label><label>Color<input type="color" value={selectedText.fill} onChange={e=>updateElement(selectedText.id,{fill:e.target.value})}/></label><label>Letra<select value={selectedText.fontFamily} onChange={e=>updateElement(selectedText.id,{fontFamily:e.target.value as typeof selectedText.fontFamily})}>{["Arial","Georgia","Inter","Courier New","Trebuchet MS"].map(font=><option key={font}>{font}</option>)}</select></label><button type="button" className="button button-secondary" onClick={removeSelected}><Trash2 size={15}/> Quitar texto</button></div>}
+    {selectedElement&&<div className="simple-image-actions"><button type="button" onClick={rotateSelected}><RotateCw size={15}/> Girar 90°</button>{["←","↑","↓","→"].map((arrow,index)=><button type="button" key={arrow} aria-label={["Mover izquierda","Mover arriba","Mover abajo","Mover derecha"][index]} onClick={()=>updateElement(selectedElement.id,{x:selectedElement.x+([-5,0,0,5][index]??0),y:selectedElement.y+([0,-5,5,0][index]??0)})}>{arrow}</button>)}<button type="button" onClick={removeViewDesign}>Limpiar esta vista</button></div>}
+    {effectiveDpi!==undefined&&effectiveDpi<150&&<p className="inline-alert" role="status">Resolución estimada baja ({effectiveDpi} ppp). Usa una imagen más nítida o reduce el tamaño del diseño para imprimir mejor.</p>}
     {isTextile&&<p className="editor-hint">Simulación del estampado sobre la tela. Para logos sin recuadro, usa una imagen con fondo transparente (PNG o WEBP).</p>}
     <p className="editor-hint">{visible.length?"Arrastra la imagen para acomodarla. El recorte y las zonas protegidas se aplican automáticamente.":"Tu foto se ajustará automáticamente a toda la zona disponible."}</p>
   </div>;

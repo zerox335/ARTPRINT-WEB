@@ -12,5 +12,6 @@ export type StoreObjectInput = {
 
 export interface ObjectStorage {
   put(input: StoreObjectInput): Promise<StoredObject>;
+  remove?(key: string): Promise<void>;
   get(key: string): Promise<{ bytes: Uint8Array; contentType: string } | null>;
 }

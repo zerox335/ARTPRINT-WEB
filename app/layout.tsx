@@ -12,8 +12,7 @@ export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"),
   applicationName: "ArtPrint",
   title: { default: "ArtPrint | Camisetas, mugs y carcasas personalizadas", template: "%s | ArtPrint" },
-  description: "Personaliza camisetas, mugs, termos y carcasas en Colombia. Diseña en línea, conoce el precio y aprueba tu diseño antes de producir.",
-  alternates: { canonical: "/" },
+  description: "Personaliza camisetas, mugs, termos y carcasas en Barrancabermeja, Colombia. Diseña en línea, conoce el precio y aprueba tu diseño antes de producir.",
   category: "ecommerce",
   robots: { index: true, follow: true, googleBot: { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1, "max-video-preview": -1 } },
   openGraph: {

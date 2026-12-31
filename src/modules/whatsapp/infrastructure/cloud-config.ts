@@ -7,3 +7,8 @@ export function whatsappConfig() {
 }
 
 export type WhatsAppConfig = NonNullable<ReturnType<typeof whatsappConfig>>;
+
+export function whatsappMissingSettings() {
+  const names = ["WHATSAPP_PHONE_NUMBER_ID", "WHATSAPP_GRAPH_VERSION", "WHATSAPP_ACCESS_TOKEN", "WHATSAPP_APP_SECRET", "WHATSAPP_VERIFY_TOKEN", "WHATSAPP_WORKER_SECRET"] as const;
+  return [...(env.WHATSAPP_ENABLED !== "true" ? ["WHATSAPP_ENABLED=true"] : []), ...names.filter(name=>!env[name]), ...(env.WHATSAPP_AI_ENABLED!=="true"?["WHATSAPP_AI_ENABLED=true"]:[]),...(!env.OPENAI_API_KEY?["OPENAI_API_KEY"]:[])];
+}

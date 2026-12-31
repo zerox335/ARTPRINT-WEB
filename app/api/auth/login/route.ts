@@ -7,7 +7,7 @@ import { apiError, assertRateLimit, assertSameOrigin, clientKey } from "@/src/sh
 export async function POST(request: NextRequest) {
   try {
     assertSameOrigin(request);
-    assertRateLimit(`login:${clientKey(request)}`, 10, 15 * 60 * 1000);
+    await assertRateLimit(`login:${clientKey(request)}`, 10, 15 * 60 * 1000);
     const input = loginSchema.parse(await request.json());
     const user = await prisma.user.findUnique({ where: { email: input.email } });
     if (!user || !user.active || !(await verifyPassword(input.password, user.passwordHash))) {

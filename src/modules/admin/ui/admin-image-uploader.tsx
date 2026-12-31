@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { ImagePlus, LoaderCircle, Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
+import { uploadImageFile } from "@/src/modules/files/application/upload-client";
 import { prepareCatalogImage } from "./prepare-catalog-image";
 
 export type AdminUploadedAsset = {
@@ -25,14 +26,9 @@ export function AdminImageUploader({ label, hint, value, onUploaded, onRemove, o
     setUploading(true);
     setError("");
     try {
-      const form = new FormData();
-      form.set("purpose", "catalog");
-      form.set("file", await prepareCatalogImage(file));
-      const response = await fetch("/api/uploads", { method: "POST", body: form });
-      if (response.status === 413) throw new Error("Imagen demasiado pesada para el servidor. Intenta otra imagen.");
-      const body = await response.json().catch(() => ({})) as { asset?: { id: string; url: string; mimeType: string; width?: number; height?: number }; message?: string };
-      if (!response.ok || !body.asset?.width || !body.asset.height) throw new Error(body.message ?? "No pudimos subir la imagen");
-      onUploaded({ ...body.asset, name: file.name, width: body.asset.width, height: body.asset.height });
+      const asset = await uploadImageFile(await prepareCatalogImage(file), "catalog");
+      if (!asset.width || !asset.height) throw new Error("No pudimos leer la imagen");
+      onUploaded({ ...asset, name: file.name, width: asset.width, height: asset.height });
     } catch (uploadError) {
       setError(uploadError instanceof Error ? uploadError.message : "No pudimos subir la imagen");
     } finally {

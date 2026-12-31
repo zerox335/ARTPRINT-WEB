@@ -3,7 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { prisma } from "@/src/infrastructure/database/prisma";
 import { currentUser } from "@/src/modules/identity/infrastructure/session";
-import { whatsappConfig } from "@/src/modules/whatsapp/infrastructure/cloud-config";
+import { whatsappConfig, whatsappMissingSettings } from "@/src/modules/whatsapp/infrastructure/cloud-config";
 import { withinServiceWindow } from "@/src/modules/whatsapp/domain/incoming";
 import { ConversationControls, QueueControls } from "@/src/modules/whatsapp/ui/conversation-controls";
 
@@ -18,6 +18,7 @@ export default async function WhatsAppAdminPage({ searchParams }: { searchParams
   if (!user) redirect("/ingresar?next=/admin/whatsapp");
   if (!["ADMIN", "CUSTOMER_SUPPORT"].includes(user.role)) redirect("/mi-cuenta");
   const config = whatsappConfig();
+  const missing=whatsappMissingSettings();
   const { conversation: selectedId, mode } = await searchParams;
   const filter = mode === "HUMAN" || mode === "BOT" || mode === "STOPPED" ? mode : undefined;
   const [conversations, needsHuman, queued] = await Promise.all([
@@ -34,6 +35,7 @@ export default async function WhatsAppAdminPage({ searchParams }: { searchParams
     <div className="admin-top"><div><h1>WhatsApp</h1><p>Consultas, cotizaciones y atención humana.</p></div><Link className="button button-secondary" href="/admin">Volver al panel</Link></div>
     <div className="admin-nav"><Link href="/admin">Resumen</Link><Link className="active" href="/admin/whatsapp">WhatsApp</Link>{user.role === "ADMIN" && <Link href="/admin/productos">Productos</Link>}</div>
     {!config && <p className="inline-alert">WhatsApp está desactivado. Configura las credenciales privadas de Meta en el servidor antes de recibir o enviar mensajes.</p>}
+    {user.role==="ADMIN"&&missing.length>0&&<details className="summary-card"><summary>Configuración pendiente de WhatsApp / IA</summary><p>Agrega estas variables privadas en Vercel; no compartas sus valores.</p><ul>{missing.map(name=><li key={name}><code>{name}</code></li>)}</ul><p>Webhook: <code>/api/integrations/whatsapp/webhook</code>. La integración de Meta Business en el teléfono no equivale a conectar la API.</p></details>}
     <div className="wa-summary"><span>{config?.aiEnabled ? "IA habilitada con autorización del cliente" : config ? "Respuestas de catálogo activadas" : "Sin conexión"}</span><strong>{needsHuman} en atención humana · {queued} en cola</strong></div>
     <QueueControls connected={Boolean(config)} />
     <div className="wa-inbox">
