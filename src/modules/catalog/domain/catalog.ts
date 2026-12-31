@@ -1,4 +1,4 @@
-import type { MaskGeometry } from "./print-mask";
+import type { MaskGeometry, PrintMask } from "./print-mask";
 
 export type ProductCategory = {
   id: string;
@@ -44,6 +44,8 @@ export type PrintAreaView = MaskGeometry & {
   realHeightCm: number;
   allowOverflow?: boolean;
   mirrorMockup?: boolean;
+  colorMask?: PrintMask;
+  mockupName?: string;
   mockupId?: string;
   mockupImageUrl?: string;
   mockupWidthPx?: number;

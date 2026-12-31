@@ -47,6 +47,7 @@ export async function createCatalogProduct(input: CatalogProductInput, actorId: 
     activePrintAreaIds: preparedMockups.flatMap((mockup) => mockup.printAreas.map((area) => area.id)),
     printExclusions,
     printAreaShapes,
+    textileColorMasks: Object.fromEntries(preparedMockups.flatMap(mockup=>mockup.colorMask ? [[mockup.id,mockup.colorMask]] : [])),
     readyMade: input.readyMade,
     ...(input.designTheme ? { designTheme: input.designTheme } : {}),
     designTags: [...new Set(input.designTags)],

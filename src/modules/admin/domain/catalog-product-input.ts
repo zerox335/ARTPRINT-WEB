@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { maskGeometrySchema, type MaskGeometry } from "@/src/modules/catalog/domain/print-mask";
+import { textileColorMaskSchema, maskGeometrySchema, type MaskGeometry, type PrintMask } from "@/src/modules/catalog/domain/print-mask";
 
 const optionalLabel = z.string().trim().max(120).optional();
 const percentage = z.number().min(0).max(100);
@@ -30,6 +30,7 @@ const mockupSchema = z.object({
   assetId: z.string().min(1).max(120),
   name: z.string().trim().min(2).max(80),
   view: z.enum(["FRONT", "BACK", "LEFT_SLEEVE", "RIGHT_SLEEVE", "WRAP", "CUSTOM"]),
+  colorMask: textileColorMaskSchema.optional(),
   widthPx: z.number().int().min(100).max(12000),
   heightPx: z.number().int().min(100).max(12000),
   printAreas: z.array(printAreaSchema).min(1).max(6),
@@ -103,6 +104,7 @@ export type CatalogProductMetadata = {
   activePrintAreaIds: string[];
   printExclusions: Record<string, Array<{ id: string; name: string; x: number; y: number; width: number; height: number } & MaskGeometry>>;
   printAreaShapes: Record<string, MaskGeometry>;
+  textileColorMasks?: Record<string, PrintMask>;
   readyMade: boolean;
   designTheme?: string;
   designTags: string[];

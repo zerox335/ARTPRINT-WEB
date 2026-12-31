@@ -4,6 +4,8 @@ import Link from "next/link";
 import { Check, MessageCircle, Minus, Plus, ShieldCheck, Sparkles, Truck } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useCart } from "@/src/modules/cart/ui/cart-provider";
+import { VariantOptions } from "./variant-options";
+import { variantLabel } from "@/src/modules/catalog/domain/mockup-views";
 import type { ProductView } from "@/src/modules/catalog/domain/catalog";
 import type { PriceQuote } from "@/src/modules/pricing/domain/price-engine";
 import { productInquiryMessage, whatsappContactUrl } from "@/src/modules/whatsapp/domain/contact";
@@ -18,9 +20,10 @@ export function ProductConfigurator({ product, whatsappNumber, appUrl, initialVa
   const [added, setAdded] = useState(false);
   const { addLine } = useCart();
   const variant = useMemo(() => product.variants.find((item) => item.id === variantId), [product.variants, variantId]);
+  const isTextile = product.categorySlug === "textiles";
   const technique = product.techniques[0] ?? "DTF";
   const quote = receivedQuote?.fingerprint === [product.id, variantId, quantity, technique].join("|") ? receivedQuote : null;
-  const whatsapp = whatsappContactUrl(whatsappNumber, productInquiryMessage({ name: product.name, slug: product.slug, variant: variant?.name, sku: variant?.sku, quantity, appUrl }));
+  const whatsapp = whatsappContactUrl(whatsappNumber, productInquiryMessage({ name: product.name, slug: product.slug, variant: variant ? (isTextile ? variantLabel(variant) : variant.name) : undefined, sku: variant?.sku, quantity, appUrl }));
 
   useEffect(() => {
     if (!variantId || !variant?.available) return;
@@ -34,14 +37,14 @@ export function ProductConfigurator({ product, whatsappNumber, appUrl, initialVa
 
   function addBasicProduct() {
     if (!quote || !variant) return;
-    addLine({ productId: product.id, productSlug: product.slug, productName: product.name, imageUrl: product.imageUrl, variant: { id: variant.id, name: variant.name, sku: variant.sku }, quantity, technique, areas: [], quote });
+    addLine({ productId: product.id, productSlug: product.slug, productName: product.name, imageUrl: product.imageUrl, variant: { id: variant.id, name: isTextile ? variantLabel(variant) : variant.name, sku: variant.sku }, quantity, technique, areas: [], quote });
     setAdded(true);
     window.setTimeout(() => setAdded(false), 2500);
   }
 
   return (
     <div>
-      <div className="option-group"><div className="option-label"><span>Elige una variante</span><span>{variant?.sku}</span></div><div className="option-cards">{product.variants.map((item) => <button key={item.id} className={item.id === variantId ? "option-card selected" : "option-card"} onClick={() => setVariantId(item.id)} disabled={!item.available}>{item.name}</button>)}</div></div>
+      <div className="option-group"><div className="option-label"><span>{isTextile ? "Elige color y talla" : "Elige una variante"}</span><span>{variant?.sku}</span></div><VariantOptions variants={product.variants} selected={variantId} onSelect={setVariantId} textile={isTextile}/></div>
       <div className="option-group"><div className="option-label"><span>Cantidad</span><span>{quote?.discountPercent ? "Descuento por volumen aplicado" : "Cotización por cantidad"}</span></div><div className="quantity-control"><button onClick={() => setQuantity((value) => Math.max(1, value - 1))} aria-label="Restar unidad"><Minus size={15} /></button><input aria-label="Cantidad" type="number" min="1" max="1000" value={quantity} onChange={(event) => setQuantity(Math.max(1, Math.min(1000, Math.floor(Number(event.target.value) || 1))))} /><button onClick={() => setQuantity((value) => Math.min(1000, value + 1))} aria-label="Sumar unidad"><Plus size={15} /></button></div></div>
       {quote && <div className="quote-inline"><span>{quantity} {quantity === 1 ? "unidad" : "unidades"}{quote.discountPercent ? ` · ${quote.discountPercent}% de descuento` : ""}</span><strong>{formatMoney(quote.total)}</strong></div>}
       {!variant?.available && <p className="inline-alert">Esta variante no tiene existencias disponibles.</p>}

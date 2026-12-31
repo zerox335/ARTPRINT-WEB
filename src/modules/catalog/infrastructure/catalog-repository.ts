@@ -1,4 +1,5 @@
-import { readMaskGeometry } from "@/src/modules/catalog/domain/print-mask";
+import { readMaskGeometry, readTextileColorMask } from "@/src/modules/catalog/domain/print-mask";
+import { defaultTextileColorMask } from "@/src/modules/catalog/domain/mockup-views";
 import type { CatalogRepository, PrintExclusionView, ProductView } from "@/src/modules/catalog/domain/catalog";
 import { prisma } from "@/src/infrastructure/database/prisma";
 import { env } from "@/src/shared/env";
@@ -46,6 +47,7 @@ function mapProduct(product: DbProduct): ProductView {
   const printExclusions = parsePrintExclusions(metadata);
   const mockupStatus = metadata.mockupStatus === "REFERENCE_ONLY" ? "REFERENCE_ONLY" : "CALIBRATED";
   const activePrintAreaIds = Array.isArray(metadata.activePrintAreaIds) ? new Set(metadata.activePrintAreaIds.filter((item): item is string => typeof item === "string")) : null;
+  const textileColorMasks = metadata.textileColorMasks && typeof metadata.textileColorMasks === "object" && !Array.isArray(metadata.textileColorMasks) ? metadata.textileColorMasks as Record<string, unknown> : {};
   const printAreaShapes = metadata.printAreaShapes && typeof metadata.printAreaShapes === "object" && !Array.isArray(metadata.printAreaShapes) ? metadata.printAreaShapes as Record<string, unknown> : {};
   const designTags = Array.isArray(metadata.designTags) ? metadata.designTags.filter((item): item is string => typeof item === "string") : [];
   return {
@@ -68,7 +70,7 @@ function mapProduct(product: DbProduct): ProductView {
     leadTime,
     techniques: techniques.length ? techniques : ["DTF"],
     variants: product.variants.map((variant) => ({ id: variant.id, sku: variant.sku, name: variant.name, color: variant.color ?? undefined, colorHex: variant.colorHex ?? undefined, size: variant.size ?? undefined, material: variant.material ?? undefined, technique: variant.technique ?? undefined, priceModifier: variant.priceModifier, available: variant.active && (!variant.inventory?.tracked || variant.inventory.quantity > variant.inventory.reserved), availableQuantity: variant.inventory?.tracked ? Math.max(0, variant.inventory.quantity - variant.inventory.reserved) : undefined })),
-    printAreas: product.mockups.flatMap((mockup) => mockup.printAreas.filter((area) => !activePrintAreaIds || activePrintAreaIds.has(area.id)).map((area) => ({ id: area.id, mockupId:mockup.id, key: `${mockup.view.toLocaleLowerCase("en")}-${area.name.toLocaleLowerCase("es").replaceAll(" ", "-")}`, name: area.name, view: mockup.view, x: area.x, y: area.y, width: area.width, height: area.height, realWidthCm: area.realWidthCm, realHeightCm: area.realHeightCm, allowOverflow: area.allowOverflow, ...readMaskGeometry(printAreaShapes[area.id]), mockupWidthPx: mockup.widthPx, mockupHeightPx: mockup.heightPx, mirrorMockup: mockup.view === "RIGHT_SLEEVE", mockupImageUrl: publicImageUrl(mockup.imageUrl), exclusions: printExclusions[area.id] }))),
+    printAreas: product.mockups.flatMap((mockup) => mockup.printAreas.filter((area) => !activePrintAreaIds || activePrintAreaIds.has(area.id)).map((area) => ({ id: area.id, mockupId:mockup.id, mockupName: mockup.name, colorMask: readTextileColorMask(textileColorMasks[mockup.id]) ?? defaultTextileColorMask(mockup.imageUrl), key: `${mockup.view.toLocaleLowerCase("en")}-${area.name.toLocaleLowerCase("es").replaceAll(" ", "-")}`, name: area.name, view: mockup.view, x: area.x, y: area.y, width: area.width, height: area.height, realWidthCm: area.realWidthCm, realHeightCm: area.realHeightCm, allowOverflow: area.allowOverflow, ...readMaskGeometry(printAreaShapes[area.id]), mockupWidthPx: mockup.widthPx, mockupHeightPx: mockup.heightPx, mirrorMockup: mockup.view === "RIGHT_SLEEVE" && product.mockups.some(other => other.view === "LEFT_SLEEVE" && other.imageUrl === mockup.imageUrl), mockupImageUrl: publicImageUrl(mockup.imageUrl), exclusions: printExclusions[area.id] }))),
     highlights,
     mockupStatus,
     readyMade: metadata.readyMade === true,

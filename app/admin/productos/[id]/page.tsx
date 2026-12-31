@@ -1,4 +1,4 @@
-import { readMaskGeometry } from "@/src/modules/catalog/domain/print-mask";
+import { readMaskGeometry, readTextileColorMask } from "@/src/modules/catalog/domain/print-mask";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -24,6 +24,7 @@ export default async function ConfigureProductPage({ params }: { params: Promise
   if (!product) notFound();
   const metadata = record(product.metadata);
   const exclusionsByArea = record(metadata.printExclusions);
+  const colorMasksByMockup = record(metadata.textileColorMasks);
   const shapesByArea = record(metadata.printAreaShapes);
   const activeIds=Array.isArray(metadata.activePrintAreaIds)?new Set(strings(metadata.activePrintAreaIds)):null;
   const productType = ["TEXTILE", "CASE", "DRINKWARE", "ACCESSORY", "OTHER"].includes(String(metadata.productType)) ? String(metadata.productType) as AdminProductEditorData["productType"] : typeof metadata.deviceModel === "string" || /carcasa|celular/i.test(product.name) ? "CASE" : /camiseta|textil/i.test(product.name) ? "TEXTILE" : /mug|termo|vaso|taza|caramañola/i.test(product.name) ? "DRINKWARE" : "OTHER";
@@ -39,7 +40,7 @@ export default async function ConfigureProductPage({ params }: { params: Promise
         const exclusions = rawExclusions.flatMap((raw) => { const item = record(raw); return typeof item.name === "string" && typeof item.x === "number" && typeof item.y === "number" && typeof item.width === "number" && typeof item.height === "number" ? [{ key: typeof item.id === "string" ? item.id : `${area.id}-exclusion`, id: typeof item.id === "string" ? item.id : undefined, name: item.name, x: item.x, y: item.y, width: item.width, height: item.height, ...readMaskGeometry(item) }] : []; });
         return { key: area.id, id: area.id, name: area.name, x: area.x, y: area.y, width: area.width, height: area.height, realWidthCm: area.realWidthCm, realHeightCm: area.realHeightCm, allowOverflow: area.allowOverflow, ...readMaskGeometry(shapesByArea[area.id]), exclusions };
       });
-      return { key: mockup.id, id: mockup.id, name: mockup.name, view: mockup.view, imageUrl: mockup.imageUrl, widthPx: mockup.widthPx, heightPx: mockup.heightPx, areas, selectedAreaKey: areas[0]?.key ?? "" };
+      return { key: mockup.id, id: mockup.id, name: mockup.name, view: mockup.view, imageUrl: mockup.imageUrl, widthPx: mockup.widthPx, heightPx: mockup.heightPx, colorMask: readTextileColorMask(colorMasksByMockup[mockup.id]), areas, selectedAreaKey: areas[0]?.key ?? "" };
     }),
   };
   return <section className="container admin-page"><Link className="back-link" href="/admin/productos"><ArrowLeft size={16} /> Volver a productos</Link><div className="admin-top"><div><p className="eyebrow">Editor universal</p><h1>{product.name}</h1><p>Edita catálogo, variantes, inventario, fotografías, vistas y formas de personalización.</p></div>{product.status === "ACTIVE" && <Link className="button button-secondary" href={`/productos/${product.slug}`}><Eye size={17} /> Ver en la tienda</Link>}</div><CatalogProductEditor key={product.updatedAt.toISOString()} initial={initial} categories={categories} /></section>;

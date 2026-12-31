@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { maskGeometrySchema } from "@/src/modules/catalog/domain/print-mask";
+import { textileColorMaskSchema, maskGeometrySchema } from "@/src/modules/catalog/domain/print-mask";
 
 const optionalLabel = z.string().trim().max(120).optional();
 const percentage = z.number().min(0).max(100);
@@ -38,6 +38,7 @@ const mockupSchema = visualSourceSchema.and(z.object({
   id: z.string().min(1).max(120).optional(),
   name: z.string().trim().min(2).max(80),
   view: z.enum(["FRONT", "BACK", "LEFT_SLEEVE", "RIGHT_SLEEVE", "WRAP", "CUSTOM"]),
+  colorMask: textileColorMaskSchema.optional(),
   widthPx: z.number().int().min(100).max(12000),
   heightPx: z.number().int().min(100).max(12000),
   printAreas: z.array(printAreaSchema).min(1).max(8),

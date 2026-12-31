@@ -1,0 +1,36 @@
+// @vitest-environment jsdom
+import React from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { CatalogProductEditor, type AdminProductEditorData } from "./catalog-product-editor";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+vi.mock("next/image", () => ({ default: () => null }));
+vi.mock("./visual-area-calibrator", () => ({ VisualAreaCalibrator: () => null }));
+afterEach(cleanup);
+const initial:AdminProductEditorData = {
+  id:"tee", name:"Camiseta", slug:"camiseta", categoryId:"textiles", productType:"TEXTILE", shortDescription:"Camiseta personalizable", description:"Camiseta blanca para personalizar", basePrice:25000, status:"DRAFT", featured:false, customizable:true, leadTime:"3 días", techniques:["DTF"], highlights:[],readyMade:false,designTags:[],
+  gallery:[{key:"photo",url:"/products/plantillas/camiseta-foto.webp",name:"Foto",width:508,height:508}],
+  variants:[{key:"v1",id:"v1",sku:"TEE-M",name:"Blanco / M",color:"Blanco",colorHex:"#ffffff",size:"M",priceModifier:0,active:true,trackInventory:true,quantity:10}],
+  mockups:[{key:"front",id:"front",name:"Frente",view:"FRONT",imageUrl:"/products/plantillas/camiseta-base.webp",widthPx:508,heightPx:508,selectedAreaKey:"front-area",areas:[{key:"front-area",id:"front-area",name:"Área principal",x:20,y:20,width:60,height:60,realWidthCm:20,realHeightCm:25,allowOverflow:false,exclusions:[]}]}],
+};
+describe("existing textile product",()=>{
+  it("can add back and sleeves without replacing the saved front",()=>{
+    render(<CatalogProductEditor initial={initial} categories={[{id:"textiles",name:"Textiles"}]}/>);
+    fireEvent.click(screen.getByRole("button",{name:"Agregar espalda"}));
+    fireEvent.click(screen.getByRole("button",{name:"Agregar lateral izquierdo / manga"}));
+    fireEvent.click(screen.getByRole("button",{name:"Agregar lateral derecho / manga"}));
+    expect(screen.getAllByLabelText("Orientación").map(select=>(select as HTMLSelectElement).value)).toEqual(["FRONT","BACK","LEFT_SLEEVE","RIGHT_SLEEVE"]);
+    expect(screen.getByText("Reemplazar imagen base")).toBeTruthy();
+    expect(screen.getAllByText("Cargar imagen base")).toHaveLength(3);
+  });
+  it("adds a distinct color variant without inventing available stock",()=>{
+    render(<CatalogProductEditor initial={initial} categories={[{id:"textiles",name:"Textiles"}]}/>);
+    fireEvent.click(screen.getByRole("button",{name:"Agregar color / talla"}));
+    const colors=screen.getAllByLabelText("Color",{exact:true});
+    fireEvent.change(colors[1]!,{target:{value:"Azul"}});
+    expect((screen.getAllByLabelText("Nombre de variante")[1] as HTMLInputElement).value).toBe("Azul / M");
+    expect((screen.getAllByLabelText("Disponible")[1] as HTMLInputElement).checked).toBe(false);
+    expect((screen.getAllByLabelText("SKU")[0] as HTMLInputElement).value).not.toBe((screen.getAllByLabelText("SKU")[1] as HTMLInputElement).value);
+  });
+});

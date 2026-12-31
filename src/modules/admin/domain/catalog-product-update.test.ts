@@ -44,3 +44,11 @@ describe("admin catalog product update", () => {
     expect(escaped.success).toBe(false);
   });
 });
+
+it("accepts a garment contour independently of the printable region and rejects masks outside the photo",()=>{
+  const mockup=validUpdate.mockups[0];
+  const colorMask={shape:"POLYGON",x:5,y:5,width:90,height:90,points:[{x:0,y:0},{x:100,y:0},{x:100,y:100},{x:0,y:100}]};
+  const parsed=catalogProductUpdateSchema.parse({...validUpdate,mockups:[{...mockup,colorMask}]});
+  expect(parsed.mockups[0]?.colorMask?.shape).toBe("POLYGON");
+  expect(catalogProductUpdateSchema.safeParse({...validUpdate,mockups:[{...mockup,colorMask:{...colorMask,width:100}}]}).success).toBe(false);
+});

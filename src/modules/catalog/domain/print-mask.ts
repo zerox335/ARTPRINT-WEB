@@ -36,6 +36,18 @@ export const maskGeometrySchema = z.object({
   if (value.shape === "POLYGON" && (!value.points || !validPolygon(value.points))) ctx.addIssue({ code: "custom", path: ["points"], message: "El contorno debe ser cerrado, sin cruces y con al menos tres puntos" });
 });
 
+/** A garment tint contour shares the same normalized, validated geometry as a print mask. */
+export const textileColorMaskSchema = z.object({
+  x: z.number().min(0).max(100), y: z.number().min(0).max(100),
+  width: z.number().gt(0).max(100), height: z.number().gt(0).max(100),
+}).and(maskGeometrySchema).superRefine((mask, ctx) => {
+  if (mask.x + mask.width > 100 || mask.y + mask.height > 100) ctx.addIssue({code:"custom", message:"El contorno del tejido debe estar dentro del mockup"});
+});
+export function readTextileColorMask(value: unknown): PrintMask | undefined {
+  const parsed = textileColorMaskSchema.safeParse(value);
+  return parsed.success ? parsed.data : undefined;
+}
+
 export function readMaskGeometry(value: unknown): MaskGeometry {
   const candidate = typeof value === "string" ? { shape: value === "CIRCLE" ? "ELLIPSE" : value } : value;
   const result = maskGeometrySchema.safeParse(candidate);

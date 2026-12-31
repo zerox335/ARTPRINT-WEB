@@ -50,10 +50,18 @@ export async function updateCatalogProduct(productId: string, input: CatalogProd
 
   const assetsById = new Map(assets.map((asset) => [asset.id, asset]));
   const sourceUrl = (source: { assetId?: string; url?: string }) => source.assetId ? `/api/uploads/${source.assetId}` : source.url!;
+  const usedMockupNames = new Set(existing.mockups.map(mockup=>`${mockup.view}:${mockup.name}`));
   const preparedMockups = input.mockups.map((mockup, position) => {
+    let name=mockup.name;
+    if (!mockup.id) {
+      let suffix=2;
+      while (usedMockupNames.has(`${mockup.view}:${name}`)) name=`${mockup.name.slice(0,72)} (${suffix++})`;
+    }
+    usedMockupNames.add(`${mockup.view}:${name}`);
     const asset = mockup.assetId ? assetsById.get(mockup.assetId) : undefined;
     return {
       ...mockup,
+      name,
       id: mockup.id ?? `mockup-${randomUUID()}`,
       imageUrl: sourceUrl(mockup),
       widthPx: asset?.widthPx ?? mockup.widthPx,
@@ -83,6 +91,7 @@ export async function updateCatalogProduct(productId: string, input: CatalogProd
     mockupStatus: input.customizable && preparedMockups.length ? "CALIBRATED" : "REFERENCE_ONLY",
     activePrintAreaIds,
     printAreaShapes,
+    textileColorMasks: Object.fromEntries(preparedMockups.flatMap(mockup=>mockup.colorMask ? [[mockup.id,mockup.colorMask]] : [])),
     printExclusions,
   } satisfies Record<string, unknown>;
 
@@ -111,7 +120,7 @@ export async function updateCatalogProduct(productId: string, input: CatalogProd
     const includedExistingVariantIds = input.variants.flatMap((variant) => variant.id ? [variant.id] : []);
     await transaction.productVariant.updateMany({ where: { productId, ...(includedExistingVariantIds.length ? { id: { notIn: includedExistingVariantIds } } : {}) }, data: { active: false } });
     for (const variant of input.variants) {
-      const data = { productId, sku: variant.sku, name: variant.name, color: variant.color, colorHex: variant.colorHex, size: variant.size, material: variant.material, technique: variant.technique, priceModifier: variant.priceModifier, active: variant.active };
+      const data = { productId, sku: variant.sku, name: variant.name, color: variant.color ?? null, colorHex: variant.colorHex ?? null, size: variant.size, material: variant.material, technique: variant.technique, priceModifier: variant.priceModifier, active: variant.active };
       const saved = variant.id
         ? await transaction.productVariant.update({ where: { id: variant.id }, data })
         : await transaction.productVariant.create({ data });

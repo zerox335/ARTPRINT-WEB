@@ -4,11 +4,12 @@ import Konva from "konva";
 import NextImage from "next/image";
 import { Group, Image as KonvaImage, Layer, Path, Stage, Text, Transformer } from "react-konva";
 import { ImagePlus, Minus, Plus, RefreshCw, Trash2 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { PrintAreaView, ProductView } from "@/src/modules/catalog/domain/catalog";
 import { coverImage, centerImage } from "@/src/modules/customization/domain/image-fit";
 import { designCanvasSize } from "@/src/modules/customization/domain/print-layout";
 import { maskPath, scaleMask } from "@/src/modules/catalog/domain/print-mask";
+import { renderTextileBase } from "@/src/modules/customization/domain/textile-color";
 import type { CustomizationSpec } from "@/src/modules/customization/domain/customization";
 
 type EditorElement =
@@ -79,9 +80,11 @@ async function renderPreview({elements,area,product,variantColor,width,height,ma
   const ctx=canvas.getContext("2d");if(!ctx)return "";
   ctx.scale(factor,factor);ctx.fillStyle="#f5f3f7";ctx.fillRect(0,0,width,height);
   const base=await getImage(area.mockupImageUrl??product.imageUrl);
-  ctx.save();if(area.mirrorMockup){ctx.translate(width,0);ctx.scale(-1,1);}ctx.drawImage(base,0,0,width,height);ctx.restore();
-  // Tint transparent textile silhouettes just like the live preview.
-  if(product.categorySlug==="textiles"&&variantColor){const tint=document.createElement("canvas");tint.width=canvas.width;tint.height=canvas.height;const t=tint.getContext("2d");if(t){t.scale(factor,factor);if(area.mirrorMockup){t.translate(width,0);t.scale(-1,1);}t.drawImage(base,0,0,width,height);t.globalCompositeOperation="source-in";t.fillStyle=variantColor;t.fillRect(0,0,width,height);ctx.globalAlpha=.65;ctx.drawImage(tint,0,0,width,height);ctx.globalAlpha=1;}}
+  const tint = product.categorySlug === "textiles" && variantColor
+    ? renderTextileBase(base, canvas.width, canvas.height, variantColor, area.colorMask)
+    : undefined;
+  ctx.save();if(area.mirrorMockup){ctx.translate(width,0);ctx.scale(-1,1);}
+  ctx.drawImage(tint?.applied ? tint.canvas : base,0,0,width,height);ctx.restore();
   for (const [index,path] of maskClips.entries()) ctx.clip(path,index===0?"nonzero":"evenodd");
   for(const element of elements.filter(e=>e.printAreaId===area.id).sort((a,b)=>a.layerIndex-b.layerIndex)){
     ctx.save();ctx.translate(element.x,element.y);ctx.rotate(element.rotation*Math.PI/180);ctx.scale(element.scaleX,element.scaleY);
@@ -214,14 +217,26 @@ export default function DesignEditor({ product, area, variantColor, initialEleme
     applyElements(current=>current.filter(element=>element.printAreaId!==area.id));
     setSelectedId(null);
   }
-  const isColorableTextile=product.categorySlug==="textiles"&&Boolean(variantColor);
-  const textileMask=area.mockupImageUrl??product.imageUrl;
-  const textileColorStyle=isColorableTextile?{backgroundColor:variantColor,maskImage:`url(${textileMask})`,WebkitMaskImage:`url(${textileMask})`,...(area.mirrorMockup?{transform:"scaleX(-1)"}:{})} as CSSProperties:undefined;
+  const isTextile=product.categorySlug==="textiles";
+  const baseSrc=area.mockupImageUrl??product.imageUrl;
+  const colorKey=variantColor && isTextile ? `${area.id}:${baseSrc}:${variantColor}` : "";
+  const [colorResult,setColorResult]=useState<{key:string;url?:string;unsupported?:boolean}>();
+  useEffect(()=>{
+    if (!colorKey || !variantColor) return;
+    let cancelled=false;
+    void getPreviewImage(baseSrc).then(image=>{
+      if(cancelled)return;
+      const rendered=renderTextileBase(image,width,height,variantColor,area.colorMask);
+      setColorResult(rendered.applied ? {key:colorKey,url:rendered.canvas.toDataURL("image/png")} : {key:colorKey,unsupported:true});
+    }).catch(()=>{if(!cancelled)setColorResult({key:colorKey,unsupported:true});});
+    return ()=>{cancelled=true;};
+  },[baseSrc,variantColor,width,height,area.colorMask,colorKey,getPreviewImage]);
+  const coloredUrl=colorResult?.key===colorKey?colorResult?.url:undefined;
+  const colorUnavailable=colorResult?.key===colorKey&&colorResult?.unsupported;
   const canvas = <>
     {uploadError && <p className="inline-alert" role="alert">{uploadError}</p>}
-    <div className={`canvas-shell${isColorableTextile ? " textile-canvas" : ""}${isDrinkware ? " drinkware-canvas" : ""}`} ref={wrapRef} style={{aspectRatio:`${width}/${height}`,maxWidth:width}}>
-      <NextImage className={area.mirrorMockup ? "mockup-mirrored" : undefined} src={area.mockupImageUrl ?? product.imageUrl} alt={`Mockup de ${product.name}, ${area.name}`} fill sizes="(max-width: 940px) 100vw, 600px" priority />
-      {textileColorStyle && <span className="textile-color-layer" style={textileColorStyle} aria-hidden="true" />}
+    <div className={`canvas-shell${isTextile ? " textile-canvas" : ""}${isDrinkware ? " drinkware-canvas" : ""}`} ref={wrapRef} style={{aspectRatio:`${width}/${height}`,maxWidth:width}}>
+      <NextImage className={area.mirrorMockup ? "mockup-mirrored" : undefined} src={coloredUrl ?? baseSrc} unoptimized={Boolean(coloredUrl)} alt={`Mockup de ${product.name}, ${area.name}`} fill sizes="(max-width: 940px) 100vw, 600px" priority />
       <Stage width={Math.round(width*stageScale)} height={Math.round(height*stageScale)} scaleX={stageScale} scaleY={stageScale} className="konva-stage">
         <Layer listening={false}>
           {!visible.length&&<Path data={maskPath(printableMask)} fill="rgba(128,109,240,.05)" stroke="#806df0" strokeWidth={2} dash={[10,8]}/>}
@@ -234,6 +249,7 @@ export default function DesignEditor({ product, area, variantColor, initialEleme
       </Stage>
       {!visible.length&&<span className="print-area-label">Área disponible para tu imagen</span>}
     </div>
+    {colorUnavailable && <p className="editor-hint">Esta foto todavía no permite simular el color. El color seleccionado sí se aplicará al pedido.</p>}
   </>;
 
   return <div className="design-editor simple-design-editor">

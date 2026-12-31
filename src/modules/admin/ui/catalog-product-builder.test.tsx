@@ -52,3 +52,15 @@ it("prevents saving while a catalog photo is uploading, then enables save", asyn
   complete(new Response(JSON.stringify({ asset: { id: "test-asset", url: "/api/uploads/test-asset", mimeType: "image/jpeg", width: 508, height: 508 } }), { status: 201 }));
   await waitFor(() => expect((screen.getByRole("button", { name: "Guardar borrador" }) as HTMLButtonElement).disabled).toBe(false));
 });
+
+it("adds independent front, back and lateral mockups only for textiles", () => {
+  render(<CatalogProductBuilder categories={[{ id: "textile", name: "Textiles" }]}/>);
+  fireEvent.change(screen.getByLabelText("Tipo de producto"), {target:{value:"TEXTILE"}});
+  expect(screen.getByLabelText("Color visual")).toBeTruthy();
+  for(const label of ["Agregar espalda","Agregar lateral izquierdo / manga","Agregar lateral derecho / manga"]) {
+    fireEvent.click(screen.getByRole("button",{name:label}));
+    expect(screen.queryByRole("button",{name:label})).toBeNull();
+  }
+  expect(screen.getAllByText("Imagen base del mockup")).toHaveLength(4);
+  expect(screen.getByText("Las cuatro vistas están configuradas.")).toBeTruthy();
+});

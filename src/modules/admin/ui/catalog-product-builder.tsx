@@ -5,17 +5,17 @@ import { Eye, Save, Sparkles, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { AdminImageUploader, type AdminUploadedAsset } from "@/src/modules/admin/ui/admin-image-uploader";
-import type { MaskGeometry } from "@/src/modules/catalog/domain/print-mask";
+import type { MaskGeometry, PrintMask } from "@/src/modules/catalog/domain/print-mask";
 import { VisualAreaCalibrator, type VisualExclusion } from "@/src/modules/admin/ui/visual-area-calibrator";
 
-type MockupView = "FRONT" | "BACK" | "LEFT_SLEEVE" | "RIGHT_SLEEVE" | "WRAP" | "CUSTOM";
+import { mockupViewLabels as viewLabels, type MockupView } from "@/src/modules/catalog/domain/mockup-views";
+import { TextileViewButtons, TextileColorMaskEditor } from "./textile-mockup-controls";
 type AreaDraft = MaskGeometry & { name: string; x: number; y: number; width: number; height: number; realWidthCm: number; realHeightCm: number; allowOverflow: boolean; exclusions: VisualExclusion[] };
-type MockupDraft = { id: string; name: string; view: MockupView; asset?: AdminUploadedAsset; area: AreaDraft };
+type MockupDraft = { id: string; name: string; view: MockupView; asset?: AdminUploadedAsset; colorMask?: PrintMask; area: AreaDraft };
 
-const viewLabels: Record<MockupView, string> = { FRONT: "Frente", BACK: "Posterior", LEFT_SLEEVE: "Manga izquierda", RIGHT_SLEEVE: "Manga derecha", WRAP: "Envolvente", CUSTOM: "Vista especial" };
 
-function makeMockup(index: number): MockupDraft {
-  return { id: crypto.randomUUID(), name: index ? `Vista ${index + 1}` : "Frente", view: index ? "BACK" : "FRONT", area: { name: "Área principal", x: 30, y: 20, width: 40, height: 55, realWidthCm: 20, realHeightCm: 28, allowOverflow: false, shape: "RECTANGLE", exclusions: [] } };
+function makeMockup(view: MockupView = "FRONT"): MockupDraft {
+  return { id: crypto.randomUUID(), name: viewLabels[view], view, area: { name: viewLabels[view], x: 30, y: 20, width: 40, height: 55, realWidthCm: 20, realHeightCm: 28, allowOverflow: false, shape: "RECTANGLE", exclusions: [] } };
 }
 
 function categoryMatchesType(name: string, type: string) {
@@ -53,7 +53,7 @@ export function CatalogProductBuilder({ categories, reference }: { categories: A
   const [productType, setProductType] = useState(reference ? "CASE" : "");
   const [customizable, setCustomizable] = useState(true);
   const [gallery, setGallery] = useState<AdminUploadedAsset[]>([]);
-  const [mockups, setMockups] = useState<MockupDraft[]>(() => [reference ? {...makeMockup(0), name:"Posterior", view:"BACK"} : makeMockup(0)]);
+  const [mockups, setMockups] = useState<MockupDraft[]>(() => [reference ? {...makeMockup(), name:"Posterior", view:"BACK"} : makeMockup()]);
   const [busy, setBusy] = useState(false);
   const [pendingUploads, setPendingUploads] = useState(0);
   const changeUploads = (delta: number) => setPendingUploads(n => Math.max(0, n + delta));
@@ -75,7 +75,7 @@ export function CatalogProductBuilder({ categories, reference }: { categories: A
   function reset() {
     setPublishing(false);
     setFormVersion(v => v + 1);
-    setCategoryId(""); setReadyMade(false); setName(""); setSlug(""); setSlugEdited(false); setProductType(""); setCustomizable(true); setGallery([]); setMockups([makeMockup(0)]); setMessage(""); setCreated(undefined);
+    setCategoryId(""); setReadyMade(false); setName(""); setSlug(""); setSlugEdited(false); setProductType(""); setCustomizable(true); setGallery([]); setMockups([makeMockup()]); setMessage(""); setCreated(undefined);
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -113,7 +113,7 @@ export function CatalogProductBuilder({ categories, reference }: { categories: A
           sku: optional(form.get("sku")) ?? `AP-${slug.slice(0, 57).toUpperCase()}`,
           name: optional(form.get("variantName")) ?? "Estándar",
           color: optional(form.get("color")),
-          colorHex: optional(form.get("color")) ? optional(form.get("colorHex")) : undefined,
+          colorHex: productType === "TEXTILE" || optional(form.get("color")) ? optional(form.get("colorHex")) : undefined,
           size: optional(form.get("size")),
           material: optional(form.get("material")),
           technique: optional(form.get("variantTechnique")),
@@ -128,6 +128,7 @@ export function CatalogProductBuilder({ categories, reference }: { categories: A
           view: mockup.view,
           widthPx: mockup.asset!.width,
           heightPx: mockup.asset!.height,
+          colorMask: productType === "TEXTILE" ? mockup.colorMask : undefined,
           printAreas: [{
             name: mockup.area.name,
             x: mockup.area.x,
@@ -194,13 +195,13 @@ export function CatalogProductBuilder({ categories, reference }: { categories: A
           <label>Modelo o referencia<input name="deviceModel" defaultValue={reference?.model} required={productType === "CASE"} placeholder="Galaxy A55, iPhone 15…" /></label><label>Tipo de carcasa<input required name="variantName" placeholder="TPU, rígida, 2D…" /></label></>}
 
           <label>Material<input name="material" placeholder="TPU, algodón, cerámica…" /></label>
-          <label>Color<input name="color" placeholder="Blanco" /></label>
+          <label>Color<input name="color" placeholder="Blanco" /></label>{productType === "TEXTILE" && <label>Color visual<input name="colorHex" type="color" defaultValue="#ffffff"/></label>}
 
           {productType !== "CASE" && <label>{productType === "TEXTILE" ? "Talla" : productType === "DRINKWARE" ? "Capacidad" : "Tamaño o medida (opcional)"}<input name="size" placeholder={productType === "TEXTILE" ? "M" : productType === "DRINKWARE" ? "11 oz" : "20 × 30 cm"}/></label>}
 
           <label>Unidades disponibles<input name="quantity" type="number" defaultValue="0" min="0" step="1" /></label>
           <label className="check-field full-field"><input name="trackInventory" type="checkbox" defaultChecked /> Controlar inventario</label>
-        </div><details className="catalog-extra"><summary>Identificación y precio de variante</summary><div className="form-grid"><label>SKU (automático si lo dejas vacío)<input name="sku" pattern="[A-Za-z0-9_-]+" maxLength={60}/></label>{productType !== "CASE" && <label>Nombre de variante<input name="variantName" defaultValue="Estándar"/></label>}<label>Color visual<input name="colorHex" type="color" defaultValue="#ffffff"/></label><label>Técnica<input name="variantTechnique" defaultValue="Sublimación"/></label><label>Ajuste de precio<input name="priceModifier" type="number" defaultValue="0"/></label></div></details>
+        </div><details className="catalog-extra"><summary>Identificación y precio de variante</summary><div className="form-grid"><label>SKU (automático si lo dejas vacío)<input name="sku" pattern="[A-Za-z0-9_-]+" maxLength={60}/></label>{productType !== "CASE" && <label>Nombre de variante<input name="variantName" defaultValue="Estándar"/></label>}{productType !== "TEXTILE" && <label>Color visual<input name="colorHex" type="color" defaultValue="#ffffff"/></label>}<label>Técnica<input name="variantTechnique" defaultValue="Sublimación"/></label><label>Ajuste de precio<input name="priceModifier" type="number" defaultValue="0"/></label></div></details>
       </section>
 
       <section className="builder-section">
@@ -216,8 +217,9 @@ export function CatalogProductBuilder({ categories, reference }: { categories: A
             <div className="admin-mockup-head"><div><span>Vista {index + 1}</span><h3>{mockup.name}</h3></div>{mockups.length > 1 && <button type="button" onClick={() => setMockups((current) => current.filter((item) => item.id !== mockup.id))}><Trash2 size={16} /> Quitar vista</button>}</div>
             <div className="admin-mockup-grid">
               <div>
-                <AdminImageUploader disabled={busy} onUploadChange={changeUploads} label="Imagen base del mockup" hint="Usa el producto vacío, visto de frente a la cámara." value={mockup.asset} onUploaded={(asset) => { updateMockup(mockup.id, (current) => ({ ...current, asset })); }} onRemove={() => updateMockup(mockup.id, (current) => ({ ...current, asset: undefined }))} />
+                <AdminImageUploader disabled={busy} onUploadChange={changeUploads} label="Imagen base del mockup" hint={productType === "TEXTILE" ? "Sube la camiseta blanca correspondiente a esta vista, preferiblemente sin fondo." : "Usa el producto vacío, visto de frente a la cámara."} value={mockup.asset} onUploaded={(asset) => { updateMockup(mockup.id, (current) => ({ ...current, asset, colorMask: undefined })); }} onRemove={() => updateMockup(mockup.id, (current) => ({ ...current, asset: undefined }))} />
                 {mockup.asset && <VisualAreaCalibrator src={mockup.asset.url} alt={`Previsualización de ${mockup.name}`} width={mockup.asset.width} height={mockup.asset.height} area={mockup.area} onAreaChange={next=>updateMockup(mockup.id,current=>({...current,area:{...current.area,...next}}))} exclusions={mockup.area.exclusions} onExclusionsChange={exclusions=>updateMockup(mockup.id,current=>({...current,area:{...current.area,exclusions}}))} />}
+                {productType === "TEXTILE" && mockup.asset && <TextileColorMaskEditor src={mockup.asset.url} width={mockup.asset.width} height={mockup.asset.height} mask={mockup.colorMask} onChange={colorMask=>updateMockup(mockup.id,current=>({...current,colorMask}))}/>}
               </div>
               <div className="admin-area-controls">
                 {(productType!=="CASE"||mockups.length>1)&&<details className="catalog-extra"><summary>Orientación de la vista</summary><div className="form-grid"><label>Nombre de vista<input value={mockup.name} onChange={(event) => updateMockup(mockup.id, (current) => ({ ...current, name: event.target.value }))} /></label><label>Orientación<select value={mockup.view} onChange={(event) => updateMockup(mockup.id, (current) => ({ ...current, view: event.target.value as MockupView, name: current.name || viewLabels[event.target.value as MockupView] }))}>{Object.entries(viewLabels).map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select></label></div></details>}
@@ -228,7 +230,7 @@ export function CatalogProductBuilder({ categories, reference }: { categories: A
             </div>
           </article>)}
         </div>
-        
+        {productType === "TEXTILE" && <TextileViewButtons mockups={mockups} disabled={busy || pendingUploads > 0} onAdd={view => setMockups(current=>current.some(item=>item.view===view)?current:[...current,makeMockup(view)])}/>}
       </section>}
 
       <div className="builder-submit"><div>{message && <p className={created ? "admin-success" : "inline-alert"} aria-live="polite">{message}</p>}{created && (created.status === "ACTIVE" ? <Link href={`/productos/${created.slug}`} target="_blank"><Eye size={16} /> Ver producto publicado</Link> : <Link className="admin-table-link" href={`/admin/productos/${created.id}`}>Editar borrador</Link>)}</div><div>{created && <button className="button button-secondary" type="button" onClick={reset}>Crear otro</button>}<button className="button button-gradient" disabled={busy || pendingUploads > 0 || Boolean(created)}><Save size={17} /> {pendingUploads > 0 ? "Esperando imágenes…" : busy ? "Guardando catálogo…" : created ? "Guardado" : publishing ? "Publicar en la tienda" : "Guardar borrador"}</button></div></div>

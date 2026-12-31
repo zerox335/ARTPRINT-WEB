@@ -10,7 +10,7 @@ export type VisualExclusion = PrintMask & { key: string; id?: string; name: stri
 type MaskTarget = "area" | string;
 type DragState = { pointerId: number; target: MaskTarget; mode: VisualResizeMode | "vertex"; vertex?: number; startX: number; startY: number; rect: PrintMask };
 
-export function VisualAreaCalibrator({ src, alt, width, height, area, onAreaChange, exclusions = [], onExclusionsChange }: { src: string; alt: string; width: number; height: number; area: PrintMask; onAreaChange: (value: PrintMask) => void; exclusions?: VisualExclusion[]; onExclusionsChange?: (value: VisualExclusion[]) => void }) {
+export function VisualAreaCalibrator({ src, alt, width, height, area, onAreaChange, exclusions = [], onExclusionsChange, areaLabel = "Área editable" }: { src: string; alt: string; width: number; height: number; area: PrintMask; onAreaChange: (value: PrintMask) => void; exclusions?: VisualExclusion[]; onExclusionsChange?: (value: VisualExclusion[]) => void; areaLabel?: string }) {
   const previewRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<DragState | null>(null);
   const [mode,setMode]=useState<"area"|"protected">("area");
@@ -19,7 +19,7 @@ export function VisualAreaCalibrator({ src, alt, width, height, area, onAreaChan
   const protectedMask=exclusions[0];
   const activeMask=mode==="area"?area:protectedMask;
   const selectedTarget=mode==="area"?"area":protectedMask?.key;
-  const masks=[{...area,key:"area",name:"Área editable"},...exclusions.map(e=>({...e,name:"Zona protegida"}))];
+  const masks=[{...area,key:"area",name:areaLabel},...exclusions.map(e=>({...e,name:"Zona protegida"}))];
 
   function selectMode(next:"area"|"protected"){
     setMode(next);setDrawing(null);setDrawError("");
@@ -114,8 +114,8 @@ export function VisualAreaCalibrator({ src, alt, width, height, area, onAreaChan
   }
   return <div className="visual-calibrator-shell simple-mask-editor">
     <div className="mask-mode-tabs" aria-label="Editar máscara">
-      <button type="button" className={mode==="area"?"active":""} aria-pressed={mode==="area"} disabled={drawing!==null} onClick={()=>selectMode("area")}><Move size={17}/> Área editable</button>
-      <button type="button" className={mode==="protected"?"active protected":""} aria-pressed={mode==="protected"} disabled={drawing!==null} onClick={()=>selectMode("protected")}><Shield size={17}/> {exclusions.length?"Cámara protegida":"Proteger cámara"}</button>
+      <button type="button" className={mode==="area"?"active":""} aria-pressed={mode==="area"} disabled={drawing!==null} onClick={()=>selectMode("area")}><Move size={17}/> {areaLabel}</button>
+      {onExclusionsChange && <button type="button" className={mode==="protected"?"active protected":""} aria-pressed={mode==="protected"} disabled={drawing!==null} onClick={()=>selectMode("protected")}><Shield size={17}/> {exclusions.length?"Cámara protegida":"Proteger cámara"}</button>}
     </div>
     {drawing===null ? <>
       <div className="mask-simple-controls">
