@@ -1,6 +1,7 @@
 "use client";
 
 import type { ProductVariantView } from "@/src/modules/catalog/domain/catalog";
+import { orderShirtSizes, orderShirtFabrics } from "@/src/modules/catalog/domain/textile-presets";
 import { variantLabel } from "@/src/modules/catalog/domain/mockup-views";
 
 const fabric = (variant:ProductVariantView) => variant.material || "Tela sin especificar";
@@ -31,9 +32,10 @@ export function VariantOptions({ variants, selected, onSelect, textile = false }
   return <div className="textile-options">
     <label className="textile-select-label">Tipo de tela / gramaje
       <select value={fabric(current)} onChange={e=>choose(variants.filter(v=>fabric(v)===e.target.value))}>
-        {distinct(variants.map(fabric)).map(value=><option key={value}>{value}</option>)}
+        {orderShirtFabrics(distinct(variants.map(fabric))).map(value=><option key={value}>{value}</option>)}
       </select>
     </label>
+    <div className="textile-color-size">
     <div className="option-group"><div className="option-label"><strong>Color</strong><span>{color(current)}</span></div><div className="option-cards" role="group" aria-label="Color">
       {distinct(fabricVariants.map(color)).map(value=>{
         const matching=fabricVariants.filter(v=>color(v)===value);
@@ -44,8 +46,9 @@ export function VariantOptions({ variants, selected, onSelect, textile = false }
       })}
     </div></div>
     <div className="option-group"><div className="option-label"><strong>Talla</strong></div><div className="option-cards" role="group" aria-label="Talla">
-      {distinct(colorVariants.map(size)).map(value=><button key={value} type="button" className={value===size(current)?"option-card selected":"option-card"} aria-pressed={value===size(current)} onClick={()=>choose(colorVariants.filter(v=>size(v)===value))}>{value}</button>)}
+      {orderShirtSizes(distinct(colorVariants.map(size))).map(value=><button key={value} type="button" className={value===size(current)?"option-card selected":"option-card"} aria-pressed={value===size(current)} onClick={()=>choose(colorVariants.filter(v=>size(v)===value))}>{value}</button>)}
     </div></div>
+    </div>
     {colorVariants.filter(v=>size(v)===size(current)).length>1&&<label className="textile-select-label">Variante<select value={current.id} onChange={event=>onSelect(event.target.value)}>{colorVariants.filter(v=>size(v)===size(current)).map(v=><option key={v.id} value={v.id}>{variantLabel(v)}</option>)}</select></label>}
     {!current.available && <small role="status">Solo vista previa · sin existencias para esta combinación.</small>}
   </div>;

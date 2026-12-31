@@ -117,18 +117,38 @@ export async function updateCatalogProduct(productId: string, input: CatalogProd
     await transaction.productImage.deleteMany({ where: { productId } });
     await transaction.productImage.createMany({ data: input.gallery.map((image, position) => ({ productId, url: sourceUrl(image), alt: `${input.name}, imagen ${position + 1}`, position })) });
 
-    const includedExistingVariantIds = input.variants.flatMap((variant) => variant.id ? [variant.id] : []);
-    await transaction.productVariant.updateMany({ where: { productId, ...(includedExistingVariantIds.length ? { id: { notIn: includedExistingVariantIds } } : {}) }, data: { active: false } });
+    // Fetch the inventory snapshot once and batch inserts instead of making
+    // hundreds of queries for a full matrix of shirt variants.
+    const currentVariants = await transaction.productVariant.findMany({
+      where: { productId }, include: { inventory: true },
+    });
+    const currentById = new Map(currentVariants.map(variant => [variant.id, variant]));
+    const includedExistingVariantIds = input.variants.flatMap(variant => variant.id ? [variant.id] : []);
+    await transaction.productVariant.updateMany({ where: { productId, active: true, ...(includedExistingVariantIds.length ? { id: { notIn: includedExistingVariantIds } } : {}) }, data: { active: false } });
+    const newVariants: Prisma.ProductVariantCreateManyInput[] = [];
+    const newStock: Prisma.InventoryCreateManyInput[] = [];
     for (const variant of input.variants) {
-      const data = { productId, sku: variant.sku, name: variant.name, color: variant.color ?? null, colorHex: variant.colorHex ?? null, size: variant.size, material: variant.material, technique: variant.technique, priceModifier: variant.priceModifier, active: variant.active };
-      const saved = variant.id
-        ? await transaction.productVariant.update({ where: { id: variant.id }, data })
-        : await transaction.productVariant.create({ data });
-      const stock = await transaction.inventory.findUnique({ where: { variantId: saved.id } });
-      if (stock && (!variant.inventoryVersion || stock.updatedAt.toISOString() !== variant.inventoryVersion)) throw new CatalogProductUpdateError("STOCK_RESERVED");
+      const data = { productId, sku: variant.sku, name: variant.name, color: variant.color ?? null, colorHex: variant.colorHex ?? null, size: variant.size ?? null, material: variant.material ?? null, technique: variant.technique ?? null, priceModifier: variant.priceModifier, active: variant.active };
+      if (!variant.id) {
+        const id = `variant-${randomUUID()}`;
+        newVariants.push({ id, ...data });
+        newStock.push({ variantId: id, tracked: variant.trackInventory, quantity: variant.quantity });
+        continue;
+      }
+      const current = currentById.get(variant.id);
+      if (!current) throw new CatalogProductUpdateError("INVALID_REFERENCE");
+      const stock = current.inventory;
+      const stockChanged = !stock || stock.tracked !== variant.trackInventory || stock.quantity !== variant.quantity;
+      if (stockChanged && stock && (!variant.inventoryVersion || stock.updatedAt.toISOString() !== variant.inventoryVersion)) throw new CatalogProductUpdateError("STOCK_RESERVED");
       if (stock && stock.reserved > 0 && (!variant.trackInventory || variant.quantity < stock.reserved)) throw new CatalogProductUpdateError("STOCK_RESERVED");
-      await transaction.inventory.upsert({ where: { variantId: saved.id }, update: { tracked: variant.trackInventory, quantity: variant.quantity }, create: { variantId: saved.id, tracked: variant.trackInventory, quantity: variant.quantity } });
+      if (Object.entries(data).some(([field, value]) => current[field as keyof typeof data] !== value)) {
+        await transaction.productVariant.update({ where: { id: variant.id }, data });
+      }
+      if (!stock) newStock.push({ variantId: variant.id, tracked: variant.trackInventory, quantity: variant.quantity });
+      else if (stockChanged) await transaction.inventory.update({ where: { variantId: variant.id }, data: { tracked: variant.trackInventory, quantity: variant.quantity } });
     }
+    if (newVariants.length) await transaction.productVariant.createMany({ data: newVariants });
+    if (newStock.length) await transaction.inventory.createMany({ data: newStock });
 
     for (const mockup of preparedMockups) {
       const mockupData = { productId, name: mockup.name, view: mockup.view, imageUrl: mockup.imageUrl, widthPx: mockup.widthPx ?? 1024, heightPx: mockup.heightPx ?? 1024, position: mockup.position };
@@ -143,5 +163,5 @@ export async function updateCatalogProduct(productId: string, input: CatalogProd
 
     await transaction.auditLog.create({ data: { actorId, action: "CATALOG_PRODUCT_UPDATED", entityType: "Product", entityId: product.id, before: { name: existing.name, slug: existing.slug, status: existing.status }, after: { name: product.name, slug: product.slug, status: product.status, readyMade: input.readyMade, mockupCount: preparedMockups.length, printAreaCount: activePrintAreaIds.length } } });
     return product;
-  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, maxWait: 10000, timeout: 30000 });
 }

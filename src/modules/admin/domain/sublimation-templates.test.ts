@@ -27,3 +27,15 @@ describe("sublimation starter catalog", () => {
     expect(catalogProductUpdateSchema.safeParse({ ...active, basePrice: 0 }).success).toBe(false);
   });
 });
+
+import { shirtFabrics, shirtSizes, textileColors, MAX_CATALOG_VARIANTS } from "@/src/modules/catalog/domain/textile-presets";
+it("accepts all 120 shirt combinations, and rejects duplicate SKUs",()=>{
+  const variants=shirtFabrics.flatMap((f,fi)=>textileColors.flatMap((c,ci)=>shirtSizes.map(size=>({
+    sku:`SHIRT-${fi}-${ci}-${size}`,name:`${c.name} / ${size}`,color:c.name,colorHex:c.hex,size,material:f.name,priceModifier:f.price-40000,active:true,trackInventory:true,quantity:0
+  }))));
+  const input={name:"Camiseta",slug:"camiseta",categoryId:"textiles",productType:"TEXTILE",shortDescription:"Camisetas personalizadas",description:"Camisetas personalizadas de algodón",basePrice:40000,status:"ACTIVE",customizable:false,leadTime:"3 días",techniques:["DTF"],highlights:[],gallery:[{url:"/products/plantillas/camiseta-foto.webp"}],variants,mockups:[]};
+  expect(variants).toHaveLength(120);
+  expect(catalogProductUpdateSchema.safeParse(input).success).toBe(true);
+  expect(catalogProductUpdateSchema.safeParse({...input,variants:[...variants,variants[0]]}).success).toBe(false);
+  expect(MAX_CATALOG_VARIANTS).toBeGreaterThan(120);
+});

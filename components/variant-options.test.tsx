@@ -25,3 +25,27 @@ describe("textile options",()=>{
     expect(screen.queryByRole("button",{name:"Blanco"})).toBeNull();
   });
 });
+
+import { shirtFabrics, shirtSizes, textileColors } from "@/src/modules/catalog/domain/textile-presets";
+import { formatMoney } from "@/src/shared/money";
+const fullMatrix:ProductVariantView[] = shirtFabrics.flatMap(f => textileColors.flatMap(c => shirtSizes.map(size=>({
+  id:[f.name,c.name,size].join("|"),sku:[f.name,c.name,size].join("|"),name:c.name+" / "+size,material:f.name,color:c.name,colorHex:c.hex,size,priceModifier:f.price-40000,available:false
+}))));
+function MatrixHarness() {
+  const [selected,setSelected]=useState(fullMatrix[0]!.id);
+  const current=fullMatrix.find(v=>v.id===selected)!;
+  return <><VariantOptions variants={fullMatrix} selected={selected} onSelect={setSelected} textile/><output>{formatMoney(40000+current.priceModifier)}</output><output aria-label="color visual">{current.colorHex}</output></>;
+}
+it("shows every shirt size and keeps size and color as the fabric and COP price change",()=>{
+  render(<MatrixHarness/>);
+  for (const size of shirtSizes) expect(screen.getByRole("button",{name:size})).toBeTruthy();
+  fireEvent.click(screen.getByRole("button",{name:"XXL"}));
+  fireEvent.click(screen.getByRole("button",{name:"Rojo"}));
+  expect(screen.getByLabelText("color visual").textContent).toBe("#cf2635");
+  for (const f of shirtFabrics) {
+    fireEvent.change(screen.getByLabelText("Tipo de tela / gramaje"),{target:{value:f.name}});
+    expect(screen.getByRole("button",{name:"XXL"}).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button",{name:"Rojo"}).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByText(formatMoney(f.price).replace(/\s/g," ")).textContent).toBe(formatMoney(f.price));
+  }
+});

@@ -26,6 +26,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       return NextResponse.json({ error: error.code, message: messages[error.code] }, { status: error.code === "PRODUCT_NOT_FOUND" ? 404 : ["CATALOG_CONFLICT", "STOCK_RESERVED"].includes(error.code) ? 409 : 400 });
     }
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") return NextResponse.json({ error: "CATALOG_CONFLICT", message: "El slug, SKU o nombre de vista ya está en uso" }, { status: 409 });
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2028") return NextResponse.json({ error: "SAVE_TIMEOUT", message: "El guardado tardó demasiado. Los cambios no se aplicaron; vuelve a intentar." }, { status: 503 });
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") return NextResponse.json({ error: "CONFLICT", message: "El inventario cambió. Actualiza y vuelve a intentarlo." }, { status: 409 });
     return apiError(error);
   }

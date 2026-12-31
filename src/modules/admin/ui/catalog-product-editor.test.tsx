@@ -42,3 +42,16 @@ it("fills three missing views without altering the saved front",()=>{
   expect(screen.getAllByLabelText("Orientación").map(el=>(el as HTMLSelectElement).value)).toEqual(["FRONT","BACK","LEFT_SLEEVE","RIGHT_SLEEVE"]);
   expect(screen.getAllByLabelText(/Ancho real/)[0]).toBeTruthy();
 });
+
+it("prepares the full 120-combination shirt matrix in a single operation",()=>{
+  render(<CatalogProductEditor initial={initial} categories={[{id:"textiles",name:"Textiles"}]}/>);
+  fireEvent.click(screen.getByRole("button",{name:"Preparar 120 combinaciones"}));
+  expect(screen.getByText("121 de 121 variantes")).toBeTruthy();
+  expect(screen.getAllByLabelText("SKU")).toHaveLength(24);
+  fireEvent.change(screen.getByLabelText("Filtrar por talla"),{target:{value:"XXL"}});
+  for (const [fabric,price] of [["Algodón 100%",40000],["Algodón 200 g",60000],["Algodón 250 g (Peruana)",75000]] as const) {
+    fireEvent.change(screen.getByLabelText("Filtrar por tela"),{target:{value:fabric}});
+    expect(screen.getByText("8 de 121 variantes")).toBeTruthy();
+    expect(screen.getAllByLabelText("Precio final (COP)").map(el=>Number((el as HTMLInputElement).value))).toEqual(Array(8).fill(price));
+  }
+});

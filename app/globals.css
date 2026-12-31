@@ -1066,3 +1066,11 @@ img { max-width: 100%; height: auto; }
 .textile-color-preview small { color:var(--muted); }
 .admin-variant-editor > summary::after { content:"⌄"; }
 .admin-variant-editor[open] > summary::after { content:"⌃"; }
+
+/* Keep the two related garment choices together. */
+.textile-color-size { display:grid; grid-template-columns:minmax(0, 1.4fr) minmax(0, 1fr); gap:16px; align-items:start; }
+.textile-color-size .option-cards { flex-wrap:wrap; }
+.textile-color-size .option-card { padding:8px 10px; }
+.product-price small { font-size:.75rem; letter-spacing:0; color:var(--muted); }
+.textile-base-price { margin:8px 0 12px; }
+@media (max-width:600px) { .textile-color-size { grid-template-columns:1fr; gap:12px; } }

@@ -46,6 +46,7 @@ export function ProductConfigurator({ product, whatsappNumber, appUrl, initialVa
 
   return (
     <div>
+      {isTextile && variant && <p className="product-price" aria-live="polite">Precio base <strong>{formatMoney(product.basePrice + variant.priceModifier)}</strong> <small>COP</small></p>}
       {isTextile&&front&&variant?.colorHex&&<TextileColorPreview area={front} color={variant.colorHex} productName={product.name}/>}
       <div className="option-group"><div className="option-label"><span>{isTextile ? "Elige tela, color y talla" : "Elige una variante"}</span><span>{variant?.sku}</span></div><VariantOptions variants={product.variants} selected={variantId} onSelect={setVariantId} textile={isTextile}/></div>
       <div className="option-group"><div className="option-label"><span>Cantidad</span><span>{quote?.discountPercent ? "Descuento por volumen aplicado" : "Cotización por cantidad"}</span></div><div className="quantity-control"><button onClick={() => setQuantity((value) => Math.max(1, value - 1))} aria-label="Restar unidad"><Minus size={15} /></button><input aria-label="Cantidad" type="number" min="1" max="1000" value={quantity} onChange={(event) => setQuantity(Math.max(1, Math.min(1000, Math.floor(Number(event.target.value) || 1))))} /><button onClick={() => setQuantity((value) => Math.min(1000, value + 1))} aria-label="Sumar unidad"><Plus size={15} /></button></div></div>
