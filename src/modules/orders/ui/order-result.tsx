@@ -6,16 +6,17 @@ import { CheckCircle2, Clock3, FileCheck2, MessageSquareText, PackageSearch, XCi
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { useCart } from "@/src/modules/cart/ui/cart-provider";
+import { whatsappContactUrl } from "@/src/modules/whatsapp/domain/contact";
 import { formatMoney } from "@/src/shared/money";
 
 type Proof = { id: string; version: number; previewUrl: string; notes?: string | null; status: string; createdAt: string; decision?: { approved: boolean; comment?: string | null; createdAt: string } | null };
 type OrderItem = { id: string; product: { name?: string; imageUrl?: string }; variant: { name?: string }; quantity: number; lineTotal: number; proofs: Proof[] };
-type OrderResultData = { number: string; status: string; paymentStatus: string; total: number; createdAt: string; items: OrderItem[]; history: Array<{ id: string; toStatus: string; note?: string | null; createdAt: string }> };
+type OrderResultData = { reservationExpiresAt?: string | null; number: string; status: string; paymentStatus: string; paymentProvider?: string; paymentInstructions?: { recipient: string; whatsappNumber: string; email: string }; total: number; createdAt: string; items: OrderItem[]; history: Array<{ id: string; toStatus: string; note?: string | null; createdAt: string }> };
 const statusLabel: Record<string, string> = { PENDING_PAYMENT: "Pendiente de pago", PAID: "Pago confirmado", DESIGN_REVIEW: "Revisando tu diseño", WAITING_CUSTOMER_APPROVAL: "Esperando tu aprobación", APPROVED: "Diseño aprobado", IN_PRODUCTION: "En producción", QUALITY_CONTROL: "Control de calidad", READY: "Listo para entregar", SHIPPED: "Enviado", DELIVERED: "Entregado", CANCELLED: "Cancelado" };
 
 export function OrderResult() {
   const number = useSearchParams().get("order");
-  const { clear } = useCart();
+  const { ready, removePurchasedLines } = useCart();
   const [order, setOrder] = useState<OrderResultData | null>(null);
   const [error, setError] = useState("");
   const [comment, setComment] = useState<Record<string, string>>({});
@@ -27,9 +28,20 @@ export function OrderResult() {
     const data = await response.json() as { order?: OrderResultData; message?: string };
     if (!response.ok || !data.order) throw new Error(data.message ?? "Pedido no encontrado");
     setOrder(data.order);
-    if (data.order.paymentStatus === "APPROVED") clear();
     return data.order;
-  }, [clear, number]);
+  }, [number]);
+
+  useEffect(() => {
+    if (!ready || !order || order.paymentStatus !== "APPROVED" || ["CANCELLED", "PENDING_PAYMENT"].includes(order.status) || order.number !== number) return;
+    try {
+      const key = `artprint:checkout:${order.number}`;
+      const raw = window.sessionStorage.getItem(key);
+      if (!raw) return;
+      const ids: unknown = JSON.parse(raw);
+      if (Array.isArray(ids) && ids.every((id) => typeof id === "string")) removePurchasedLines(ids);
+      window.sessionStorage.removeItem(key);
+    } catch { /* Keep the cart intact when the receipt is unavailable. */ }
+  }, [number, order, ready, removePurchasedLines]);
 
   useEffect(() => {
     let cancelled = false;
@@ -67,7 +79,25 @@ export function OrderResult() {
   }
 
   if (error && !order) return <section className="empty-state container"><XCircle size={36} /><h1>No pudimos consultar el pedido</h1><p>{error}</p><Link className="button button-primary" href="/mi-cuenta">Ir a mi cuenta</Link></section>;
-  if (!order) return <div className="page-loader"><span /><p>Confirmando el estado con la pasarela…</p></div>;
+  if (!order) return <div className="page-loader"><span /><p>Consultando el estado del pedido…</p></div>;
+  if (order.status === "CANCELLED" || (order.status === "PENDING_PAYMENT" && order.paymentStatus === "APPROVED")) return <section className="result-page container"><div className="result-icon pending"><Clock3 size={42} /></div><p className="eyebrow">Pedido {order.number}</p><h1>{order.paymentStatus === "APPROVED" ? "Pago en revisión manual" : "Pedido cancelado"}</h1><p>{order.paymentStatus === "APPROVED" ? "Recibimos la confirmación del pago, pero debemos revisar el pedido antes de producirlo. Contacta con ArtPrint." : "El pedido fue cancelado. Si ya enviaste dinero, contacta con ArtPrint antes de volver a pagar. Si no, puedes regresar a tu carrito."}</p><div className="result-actions"><Link className="button button-gradient" href="/mi-cuenta">Mis pedidos</Link><Link className="button button-secondary" href="/carrito">Volver al carrito</Link></div></section>;
+  if (order.paymentProvider === "nequi" && order.status === "PENDING_PAYMENT" && order.paymentStatus !== "APPROVED") {
+    const instructions = order.paymentInstructions;
+    const message = `Hola ArtPrint. Envío el comprobante del pedido ${order.number}, por ${formatMoney(order.total)}. Adjunto el comprobante para que verifiquen el movimiento en Nequi.`;
+    const whatsapp = whatsappContactUrl(instructions?.whatsappNumber, message);
+    const email = instructions?.email ? `mailto:${instructions.email}?subject=${encodeURIComponent("Comprobante " + order.number)}&body=${encodeURIComponent(message)}` : undefined;
+    return <section className="result-page container"><div className="result-icon pending"><Clock3 size={42} /></div><p className="eyebrow">Pedido {order.number}</p><h1>Pendiente de pago por Nequi</h1><div className="nequi-payment-card"><span>Valor exacto a pagar</span><strong>{formatMoney(order.total)}</strong>{instructions ? <>{instructions.recipient === "3105880340" && (
+      <div>
+        <div style={{ width: "100%", maxWidth: 360, aspectRatio: "1", margin: "auto", overflow: "hidden", position: "relative" }}>
+          <Image unoptimized src="/artprint-breb.webp" alt="QR Bre-B de Maria Quiroga para pagar por Nequi" width={612} height={1290}
+            style={{ position: "absolute", width: "170%", maxWidth: "none", height: "auto", left: "-35%", top: "-131%" }} />
+        </div>
+        <a href="/artprint-breb.webp" download="ArtPrint-Bre-B.webp" className="button button-secondary">Descargar QR Bre-B</a>
+        <p>Escanea el QR o usa la llave. Verifica que el destinatario sea Maria Quiroga antes de pagar.</p>
+      </div>
+    )}<span>Número Nequi</span><strong className="nequi-number">{instructions.recipient}</strong><p>Transfiere el valor exacto y adjunta el comprobante en el chat o correo que abras abajo. ArtPrint verificará el ingreso en Nequi.</p></> : <p>Contacta con ArtPrint para verificar el número antes de realizar cualquier transferencia.</p>}</div>
+    <div className="result-actions">{whatsapp && <a className="button button-gradient" href={whatsapp} target="_blank" rel="noreferrer">Enviar comprobante por WhatsApp</a>}{email && <a className="button button-secondary" href={email}>Enviar por correo</a>}<button className="button button-secondary" onClick={() => {setError(""); void load().catch(caught=>setError(caught instanceof Error?caught.message:"No pudimos consultar el pedido"));}}>Consultar estado</button><Link className="button button-secondary" href="/mi-cuenta">Mis pedidos</Link></div>{error && <p className="inline-alert" role="alert">{error}</p>}{order.reservationExpiresAt && <p className="inline-alert">Reserva hasta {new Intl.DateTimeFormat("es-CO",{dateStyle:"medium",timeStyle:"short",timeZone:"America/Bogota"}).format(new Date(order.reservationExpiresAt))}. No transfieras después de ese plazo; consulta antes con ArtPrint.</p>}<p>Enviar el comprobante no confirma automáticamente el pago.</p></section>;
+  }
   if (order.paymentStatus !== "APPROVED") return <section className="result-page container"><div className="result-icon pending"><Clock3 size={42} /></div><p className="eyebrow">Pedido {order.number}</p><h1>Pago en verificación</h1><p>No marcamos el pedido como pagado por una redirección. Esperamos la confirmación auténtica de la pasarela.</p><strong>{formatMoney(order.total)}</strong><div className="result-actions"><Link className="button button-gradient" href="/mi-cuenta"><PackageSearch size={18} /> Consultar más tarde</Link><Link className="button button-secondary" href="/catalogo">Volver al catálogo</Link></div></section>;
 
   const pendingProofs = order.items.flatMap((item) => item.proofs.filter((proof) => proof.status === "PENDING").map((proof) => ({ item, proof })));

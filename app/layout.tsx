@@ -1,3 +1,4 @@
+import { currentUser } from "@/src/modules/identity/infrastructure/session";
 import type { Metadata } from "next";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
@@ -5,12 +6,13 @@ import { WhatsAppLink } from "@/components/whatsapp-link";
 import { CartProvider } from "@/src/modules/cart/ui/cart-provider";
 import "./globals.css";
 
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"),
   applicationName: "ArtPrint",
   title: { default: "ArtPrint | Camisetas, mugs y carcasas personalizadas", template: "%s | ArtPrint" },
-  description: "Personaliza camisetas, mugs, termos y carcasas en Colombia. Diseña en línea, conoce el precio y aprueba tu diseño antes de producir.",
-  alternates: { canonical: "/" },
+  description: "Personaliza camisetas, mugs, termos y carcasas en Barrancabermeja, Colombia. Diseña en línea, conoce el precio y aprueba tu diseño antes de producir.",
   category: "ecommerce",
   robots: { index: true, follow: true, googleBot: { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1, "max-video-preview": -1 } },
   openGraph: {
@@ -25,11 +27,12 @@ export const metadata: Metadata = {
   twitter: { card: "summary_large_image", title: "ArtPrint | Productos personalizados", description: "Tu idea, hecha objeto.", images: ["/brand/artprint-studio.jpg"] },
 };
 
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  const user = await currentUser();
   return (
     <html lang="es">
       <body>
-        <CartProvider><SiteHeader /><main>{children}</main><SiteFooter /><WhatsAppLink /></CartProvider>
+        <CartProvider><SiteHeader user={user ? { name: user.name, role: user.role } : null} /><main>{children}</main><SiteFooter /><WhatsAppLink /></CartProvider>
       </body>
     </html>
   );

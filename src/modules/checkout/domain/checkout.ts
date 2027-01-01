@@ -1,12 +1,13 @@
+import { defaultStoreSettings, type ShippingSettings } from "@/src/modules/settings/domain/store-settings";
 import type { CartLine } from "@/src/modules/cart/domain/cart";
 
-export const FREE_SHIPPING_MINIMUM = 150_000;
-export const STANDARD_SHIPPING_TOTAL = 9_000;
+export const FREE_SHIPPING_MINIMUM = defaultStoreSettings.shipping.freeMinimum ?? 150_000;
+export const STANDARD_SHIPPING_TOTAL = defaultStoreSettings.shipping.standard;
 export type DeliveryMethod = "SHIPPING" | "PICKUP";
 
-export function shippingTotalForMerchandise(merchandiseTotal: number, method: DeliveryMethod = "SHIPPING"): number {
+export function shippingTotalForMerchandise(merchandiseTotal: number, method: DeliveryMethod = "SHIPPING", shipping: ShippingSettings = defaultStoreSettings.shipping): number {
   if (method === "PICKUP") return 0;
-  return merchandiseTotal >= FREE_SHIPPING_MINIMUM ? 0 : STANDARD_SHIPPING_TOTAL;
+  return shipping.freeMinimum !== null && merchandiseTotal >= shipping.freeMinimum ? 0 : shipping.standard;
 }
 
 export function checkoutItemsFromCart(lines: readonly CartLine[]) {

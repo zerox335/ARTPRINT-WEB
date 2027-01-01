@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { MAX_CATALOG_VARIANTS } from "@/src/modules/catalog/domain/textile-presets";
+import { textileColorMaskSchema, maskGeometrySchema } from "@/src/modules/catalog/domain/print-mask";
 
 const optionalLabel = z.string().trim().max(120).optional();
 const percentage = z.number().min(0).max(100);
@@ -22,8 +24,7 @@ const rectangleSchema = z.object({
 const exclusionSchema = rectangleSchema.and(z.object({
   id: z.string().min(1).max(120).optional(),
   name: z.string().trim().min(2).max(80),
-  radius: z.number().min(0).max(50).optional(),
-}));
+})).and(maskGeometrySchema);
 
 const printAreaSchema = rectangleSchema.and(z.object({
   id: z.string().min(1).max(120).optional(),
@@ -31,14 +32,14 @@ const printAreaSchema = rectangleSchema.and(z.object({
   realWidthCm: z.number().gt(0).max(300),
   realHeightCm: z.number().gt(0).max(300),
   allowOverflow: z.boolean().default(false),
-  shape: z.enum(["RECTANGLE", "ROUNDED", "CIRCLE"]).default("RECTANGLE"),
-  exclusions: z.array(exclusionSchema).max(6).default([]),
-}));
+  exclusions: z.array(exclusionSchema).max(12).default([]),
+})).and(maskGeometrySchema);
 
 const mockupSchema = visualSourceSchema.and(z.object({
   id: z.string().min(1).max(120).optional(),
   name: z.string().trim().min(2).max(80),
   view: z.enum(["FRONT", "BACK", "LEFT_SLEEVE", "RIGHT_SLEEVE", "WRAP", "CUSTOM"]),
+  colorMask: textileColorMaskSchema.optional(),
   widthPx: z.number().int().min(100).max(12000),
   heightPx: z.number().int().min(100).max(12000),
   printAreas: z.array(printAreaSchema).min(1).max(8),
@@ -57,6 +58,7 @@ const variantSchema = z.object({
   active: z.boolean().default(true),
   trackInventory: z.boolean().default(false),
   quantity: z.number().int().min(0).max(10_000_000).default(0),
+  inventoryVersion: z.string().datetime().optional(),
 });
 
 export const catalogProductUpdateSchema = z.object({
@@ -66,7 +68,7 @@ export const catalogProductUpdateSchema = z.object({
   productType: z.enum(["TEXTILE", "CASE", "DRINKWARE", "ACCESSORY", "OTHER"]),
   shortDescription: z.string().trim().min(10).max(220),
   description: z.string().trim().min(20).max(5000),
-  basePrice: z.number().int().min(1000).max(100_000_000),
+  basePrice: z.number().int().min(0).max(100_000_000),
   costPrice: z.number().int().min(0).max(100_000_000).optional(),
   status: z.enum(["DRAFT", "ACTIVE", "ARCHIVED"]),
   featured: z.boolean().default(false),
@@ -82,9 +84,13 @@ export const catalogProductUpdateSchema = z.object({
   designTheme: optionalLabel,
   designTags: z.array(z.string().trim().min(2).max(60)).max(20).default([]),
   gallery: z.array(visualSourceSchema).min(1).max(20),
-  variants: z.array(variantSchema).min(1).max(100),
+  variants: z.array(variantSchema).min(1).max(MAX_CATALOG_VARIANTS, "Máximo 250 variantes por producto"),
   mockups: z.array(mockupSchema).max(12),
 }).superRefine((product, context) => {
+  if (new Set(product.variants.map(v => v.sku)).size !== product.variants.length) context.addIssue({ code: "custom", path: ["variants"], message: "Cada variante debe tener un SKU diferente" });
+  if (product.status === "ACTIVE" && product.basePrice < 1000) context.addIssue({ code: "custom", path: ["basePrice"], message: "Para publicar, indica un precio de al menos $1.000 COP" });
+  if (product.status === "ACTIVE" && !product.variants.some(v => v.active)) context.addIssue({ code: "custom", path: ["variants"], message: "Activa al menos una variante para publicar" });
+  if (product.status === "ACTIVE" && product.variants.some((variant) => variant.active && product.basePrice + variant.priceModifier <= 0)) context.addIssue({ code: "custom", path: ["basePrice"], message: "El precio de cada variante debe ser mayor que cero" });
   if (product.customizable && product.mockups.length === 0) context.addIssue({ code: "custom", path: ["mockups"], message: "Un producto personalizable necesita al menos una vista" });
   if (product.readyMade && !product.designTheme) context.addIssue({ code: "custom", path: ["designTheme"], message: "Indica el tema del diseño listo" });
 });

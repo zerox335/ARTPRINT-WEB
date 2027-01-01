@@ -1,3 +1,4 @@
+import { matchesSearch } from "@/src/modules/catalog/domain/search";
 import type {
   CatalogRepository,
   ProductCategory,
@@ -116,16 +117,13 @@ export const demoProducts: ProductView[] = [
 
 export class DemoCatalogRepository implements CatalogRepository {
   async listProducts(filters?: { category?: string; query?: string; readyMade?: boolean; theme?: string }) {
-    const query = filters?.query?.trim().toLocaleLowerCase("es");
+    const query = filters?.query;
     return demoProducts.filter((product) => {
       if (product.mockupStatus === "REFERENCE_ONLY") return false;
       const inCategory = !filters?.category || product.categorySlug === filters.category;
       const matchesReadyMade = filters?.readyMade === undefined || Boolean(product.readyMade) === filters.readyMade;
       const matchesTheme = !filters?.theme || product.designTheme === filters.theme;
-      const matchesQuery =
-        !query ||
-        product.name.toLocaleLowerCase("es").includes(query) ||
-        product.shortDescription.toLocaleLowerCase("es").includes(query);
+      const matchesQuery = matchesSearch([product.name, product.shortDescription, product.description, product.categoryName, product.brand, product.deviceModel, ...product.variants.flatMap(v=>[v.sku,v.name,v.material])], query);
       return inCategory && matchesReadyMade && matchesTheme && matchesQuery;
     });
   }

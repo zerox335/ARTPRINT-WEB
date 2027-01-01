@@ -9,9 +9,9 @@ function jsonRecord(value: unknown): Record<string, unknown> {
 }
 
 async function main() {
-  const [adminPassword, customerPassword] = await Promise.all([hash("AdminArtPrint2026!", 12), hash("ClienteArtPrint2026!", 12)]);
-  const admin = await prisma.user.upsert({ where: { email: "admin@artprint.local" }, update: { name: "Administración ArtPrint", passwordHash: adminPassword, role: "ADMIN", active: true }, create: { id: "user-admin-demo", email: "admin@artprint.local", name: "Administración ArtPrint", passwordHash: adminPassword, role: "ADMIN" } });
-  const customer = await prisma.user.upsert({ where: { email: "cliente@artprint.local" }, update: { name: "Cliente Demo", passwordHash: customerPassword, role: "CUSTOMER", active: true }, create: { id: "user-customer-demo", email: "cliente@artprint.local", name: "Cliente Demo", phone: "3001234567", passwordHash: customerPassword, role: "CUSTOMER" } });
+  const catalogOnly = process.env.SEED_CATALOG_ONLY === "true";
+  if (process.env.NODE_ENV === "production" && !catalogOnly) throw new Error("Production seed requires SEED_CATALOG_ONLY=true");
+  if (catalogOnly && await prisma.product.count()) throw new Error("Catalog-only seed is for an empty database; do not overwrite your real catalog.");
 
   const activationLogs = await prisma.auditLog.findMany({ where: { action: "CASE_REFERENCE_ACTIVATED" }, orderBy: { createdAt: "desc" }, select: { entityId: true, after: true } });
   const activationByProduct = new Map<string, Record<string, unknown>>();
@@ -49,7 +49,7 @@ async function main() {
       highlights: product.highlights,
       activePrintAreaIds: activatedArea ? [activatedArea.id] : product.printAreas.map((area) => area.id),
     };
-    const productStatus = activatedArea ? "ACTIVE" : product.mockupStatus === "REFERENCE_ONLY" ? "DRAFT" : "ACTIVE";
+    const productStatus = catalogOnly ? "DRAFT" : activatedArea ? "ACTIVE" : product.mockupStatus === "REFERENCE_ONLY" ? "DRAFT" : "ACTIVE";
     await prisma.product.upsert({
       where: { id: product.id },
       update: { categoryId: category.id, name: product.name, slug: product.slug, shortDescription: product.shortDescription, description: product.description, basePrice: product.basePrice, status: productStatus, featured: product.featured, customizable: product.customizable, metadata },
@@ -71,7 +71,7 @@ async function main() {
         update: { productId: product.id, name: variant.name, color: variant.color, colorHex: variant.colorHex, size: variant.size, material: variant.material, technique: variant.technique, priceModifier: variant.priceModifier, active: variant.available },
         create: { id: variant.id, productId: product.id, sku: variant.sku, name: variant.name, color: variant.color, colorHex: variant.colorHex, size: variant.size, material: variant.material, technique: variant.technique, priceModifier: variant.priceModifier, active: variant.available },
       });
-      await prisma.inventory.upsert({ where: { variantId: persistedVariant.id }, update: { tracked: false }, create: { variantId: persistedVariant.id, tracked: false, quantity: 0 } });
+      await prisma.inventory.upsert({ where: { variantId: persistedVariant.id }, update: {}, create: { variantId: persistedVariant.id, tracked: false, quantity: 0 } });
     }
     const grouped = Map.groupBy(product.printAreas, (area) => area.view);
     let mockupPosition = 0;
@@ -87,6 +87,12 @@ async function main() {
     const volumeRuleId = `price-volume-${product.id}`;
     await prisma.priceRule.upsert({ where: { id: volumeRuleId }, update: { active: true, conditions: { tiers: [{ minimum: 12, percent: 5 }, { minimum: 25, percent: 10 }, { minimum: 50, percent: 15 }] } }, create: { id: volumeRuleId, productId: product.id, name: "Descuentos por volumen", type: "VOLUME", priority: 100, conditions: { tiers: [{ minimum: 12, percent: 5 }, { minimum: 25, percent: 10 }, { minimum: 50, percent: 15 }] }, adjustment: 0 } });
   }
+
+  if (catalogOnly) { console.info("Initial draft catalog loaded without demo customers, accounts or payments."); return; }
+
+  const [adminPassword, customerPassword] = await Promise.all([hash("AdminArtPrint2026!", 12), hash("ClienteArtPrint2026!", 12)]);
+  const admin = await prisma.user.upsert({ where: { email: "admin@artprint.local" }, update: { name: "Administración ArtPrint", passwordHash: adminPassword, role: "ADMIN", active: true }, create: { id: "user-admin-demo", email: "admin@artprint.local", name: "Administración ArtPrint", passwordHash: adminPassword, role: "ADMIN" } });
+  const customer = await prisma.user.upsert({ where: { email: "cliente@artprint.local" }, update: { name: "Cliente Demo", passwordHash: customerPassword, role: "CUSTOMER", active: true }, create: { id: "user-customer-demo", email: "cliente@artprint.local", name: "Cliente Demo", phone: "3001234567", passwordHash: customerPassword, role: "CUSTOMER" } });
 
   const demoProduct = demoProducts[0]!;
   const demoVariant = demoProduct.variants[1]!;

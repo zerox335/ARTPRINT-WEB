@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { assertMoney } from "@/src/shared/money";
 
+export const techniqueModifiers: Record<string, number> = { DTF: 0, Sublimación: 0, "Vinilo textil": 2000, "Vinilo premium": 2500, UV: 4000, "Sublimación 3D": 5000 };
+
 export const quoteRequestSchema = z.object({
   variantId: z.string().min(1).max(100),
   quantity: z.coerce.number().int().min(1).max(1000),
@@ -60,8 +62,9 @@ export function calculateQuote(context: PricingContext, rawRequest: QuoteRequest
     { code: "base", label: context.productName, amount: assertMoney(context.basePrice), kind: "BASE" },
   ];
 
-  if (context.variantModifier > 0) {
-    lines.push({ code: "variant", label: "Ajuste de variante", amount: assertMoney(context.variantModifier), kind: "VARIANT" });
+  if (context.variantModifier !== 0) {
+    if (!Number.isSafeInteger(context.variantModifier) || context.basePrice + context.variantModifier <= 0) throw new Error("INVALID_VARIANT_PRICE");
+    lines.push({ code: "variant", label: "Ajuste de variante", amount: context.variantModifier, kind: "VARIANT" });
   }
 
   const techniqueModifier = context.techniqueModifiers[request.technique] ?? 0;

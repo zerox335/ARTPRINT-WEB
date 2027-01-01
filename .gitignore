@@ -5,6 +5,8 @@ node_modules/
 coverage/
 .env
 .env.local
+.env.*
+!.env.example
 .data/
 .tmp/
 .artprint-seeded

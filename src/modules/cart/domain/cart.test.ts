@@ -1,4 +1,4 @@
-import { appendCartLine, cartTotals, removeCartLine, replaceCartLine, type CartLine } from "@/src/modules/cart/domain/cart";
+import { appendCartLine, cartTotals, removeCartLine, removePurchasedCartLines, replaceCartLine, type CartLine } from "@/src/modules/cart/domain/cart";
 
 const baseLine: Omit<CartLine, "id"> = {
   productId: "product",
@@ -39,4 +39,11 @@ describe("cart domain", () => {
     expect(original[0]?.quantity).toBe(2);
     expect(removeCartLine(replaced, "line-1")).toEqual([]);
   });
+});
+
+it("removes only the cart lines tied to the confirmed purchase", () => {
+  const original = appendCartLine([], baseLine, "paid");
+  const later = appendCartLine(original, baseLine, "new");
+  expect(removePurchasedCartLines(later, ["paid"]).map((line) => line.id)).toEqual(["new"]);
+  expect(removePurchasedCartLines(later, ["old-order"])).toEqual(later);
 });

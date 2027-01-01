@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { createHash, randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
 import { compare, hash } from "bcryptjs";
@@ -30,6 +31,7 @@ export async function createSession(userId: string, metadata?: { userAgent?: str
     sameSite: "lax",
     path: "/",
     expires: expiresAt,
+    maxAge: SESSION_DAYS * 86400,
   });
 }
 
@@ -42,7 +44,7 @@ export async function deleteCurrentSession(): Promise<void> {
 
 export type AuthenticatedUser = { id: string; email: string; name: string; role: UserRole };
 
-export async function currentUser(): Promise<AuthenticatedUser | null> {
+export const currentUser = cache(async (): Promise<AuthenticatedUser | null> => {
   const token = (await cookies()).get(env.SESSION_COOKIE_NAME)?.value;
   if (!token) return null;
   const session = await prisma.session.findUnique({
@@ -51,7 +53,7 @@ export async function currentUser(): Promise<AuthenticatedUser | null> {
   });
   if (!session || session.expiresAt <= new Date() || !session.user.active) return null;
   return { id: session.user.id, email: session.user.email, name: session.user.name, role: session.user.role };
-}
+});
 
 export async function requireUser(roles?: readonly UserRole[]): Promise<AuthenticatedUser> {
   const user = await currentUser();

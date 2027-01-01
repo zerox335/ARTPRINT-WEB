@@ -57,6 +57,8 @@ export class SandboxPaymentProvider implements PaymentProvider {
       providerPaymentId: typeof body.paymentId === "string" ? body.paymentId : undefined,
       reference: typeof body.reference === "string" ? body.reference : undefined,
       status: mapWompiStatus(body.status),
+      amountCop: typeof body.amountCop === "number" ? body.amountCop : undefined,
+      currency: typeof body.currency === "string" ? body.currency : undefined,
       raw: input.body,
     };
   }
@@ -93,13 +95,26 @@ export class WompiPaymentProvider implements PaymentProvider {
     const body = input.body as Record<string, unknown>;
     const transaction = (body.data as { transaction?: Record<string, unknown> } | undefined)?.transaction;
     const valid = Boolean(env.WOMPI_EVENTS_SECRET) && verifyWompiEvent(body, env.WOMPI_EVENTS_SECRET ?? "", input.headers.get("x-event-checksum"));
+    let verified: Record<string, unknown> | undefined;
+    if (valid && body.event === "transaction.updated" && typeof transaction?.id === "string") {
+      const base = env.WOMPI_ENVIRONMENT === "production" ? "https://production.wompi.co/v1" : "https://sandbox.wompi.co/v1";
+      const response = await fetch(`${base}/transactions/${encodeURIComponent(transaction.id)}`, {
+        headers: env.WOMPI_PUBLIC_KEY ? { Authorization: `Bearer ${env.WOMPI_PUBLIC_KEY}` } : {},
+        cache: "no-store", signal: AbortSignal.timeout(10_000),
+      });
+      if (!response.ok) throw new Error("Wompi transaction verification unavailable");
+      verified = ((await response.json()) as { data?: Record<string, unknown> }).data;
+      if (!verified || verified.id !== transaction.id) throw new Error("Wompi transaction mismatch");
+    }
     return {
       valid,
       eventId: `${String(body.event ?? "unknown")}:${String(transaction?.id ?? body.timestamp ?? "unknown")}:${String(body.timestamp ?? "")}`,
       eventType: String(body.event ?? "unknown"),
-      providerPaymentId: typeof transaction?.id === "string" ? transaction.id : undefined,
-      reference: typeof transaction?.reference === "string" ? transaction.reference : undefined,
-      status: mapWompiStatus(transaction?.status),
+      providerPaymentId: typeof verified?.id === "string" ? verified.id : undefined,
+      reference: typeof verified?.reference === "string" ? verified.reference : undefined,
+      status: verified ? mapWompiStatus(verified.status) : undefined,
+      amountCop: typeof verified?.amount_in_cents === "number" ? verified.amount_in_cents / 100 : undefined,
+      currency: typeof verified?.currency === "string" ? verified.currency : undefined,
       raw: input.body,
     };
   }
@@ -125,13 +140,12 @@ export class MercadoPagoPaymentProvider implements PaymentProvider {
         notification_url: input.webhookUrl,
         auto_return: "approved",
       }),
-      cache: "no-store",
+      cache: "no-store", signal: AbortSignal.timeout(10_000),
     });
     if (!response.ok) throw new Error(`Mercado Pago preference failed (${response.status})`);
     const data = (await response.json()) as { id: string; init_point: string; sandbox_init_point?: string };
     return {
       provider: this.name,
-      providerPaymentId: data.id,
       reference: input.reference,
       checkoutUrl: data.init_point,
       status: "PENDING",
@@ -148,21 +162,26 @@ export class MercadoPagoPaymentProvider implements PaymentProvider {
       dataId,
       secret: env.MERCADOPAGO_WEBHOOK_SECRET ?? "",
     });
-    let payment: { id?: string | number; status?: string; external_reference?: string } = {};
-    if (valid && dataId && env.MERCADOPAGO_ACCESS_TOKEN) {
+    let payment: { id?: string | number; status?: string; external_reference?: string; transaction_amount?: number; currency_id?: string } = {};
+    if (valid && dataId && (!body.type || body.type === "payment")) {
+      if (!env.MERCADOPAGO_ACCESS_TOKEN) throw new Error("Mercado Pago verification credentials missing");
       const response = await fetch(`https://api.mercadopago.com/v1/payments/${encodeURIComponent(dataId)}`, {
         headers: { Authorization: `Bearer ${env.MERCADOPAGO_ACCESS_TOKEN}` },
-        cache: "no-store",
+        cache: "no-store", signal: AbortSignal.timeout(10_000),
       });
-      if (response.ok) payment = (await response.json()) as typeof payment;
+      if (!response.ok) throw new Error("Mercado Pago payment verification unavailable");
+      payment = (await response.json()) as typeof payment;
+      if (String(payment.id) !== dataId) throw new Error("Mercado Pago transaction mismatch");
     }
     return {
       valid,
-      eventId: String(body.id ?? `${body.action ?? "payment"}:${dataId ?? "unknown"}`),
+      eventId: String(body.id ?? `${body.action ?? "payment"}:${dataId ?? "unknown"}:${payment.status ?? "unknown"}`),
       eventType: body.action ?? body.type ?? "payment.updated",
       providerPaymentId: payment.id ? String(payment.id) : dataId ?? undefined,
       reference: payment.external_reference,
-      status: valid ? mapMercadoPagoStatus(payment.status) : undefined,
+      status: payment.status ? mapMercadoPagoStatus(payment.status) : undefined,
+      amountCop: payment.transaction_amount,
+      currency: payment.currency_id,
       raw: input.body,
     };
   }

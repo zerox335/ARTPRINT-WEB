@@ -1,5 +1,5 @@
-import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { mkdir, readFile, writeFile, rm } from "node:fs/promises";
 import path from "node:path";
 import type { ObjectStorage, StoreObjectInput, StoredObject } from "@/src/modules/files/domain/object-storage";
 import { env } from "@/src/shared/env";
@@ -25,6 +25,11 @@ export class LocalObjectStorage implements ObjectStorage {
     return { key: input.key };
   }
 
+  async remove(key: string) {
+    const target=safeLocalPath(this.root,key);
+    await Promise.all([rm(target,{force:true}),rm(target+".content-type",{force:true})]);
+  }
+
   async get(key: string) {
     const target = safeLocalPath(this.root, key);
     try {
@@ -39,32 +44,38 @@ export class LocalObjectStorage implements ObjectStorage {
 
 export class S3ObjectStorage implements ObjectStorage {
   private readonly client: S3Client;
+  private readonly supabaseEndpoint = Boolean(env.S3_ENDPOINT && /\.supabase\.co$/.test(new URL(env.S3_ENDPOINT).hostname));
 
   constructor() {
     if (!env.S3_BUCKET || !env.S3_ACCESS_KEY_ID || !env.S3_SECRET_ACCESS_KEY) throw new Error("S3 storage is not configured");
     this.client = new S3Client({
-      endpoint: env.S3_ENDPOINT,
-      region: env.S3_REGION,
+      endpoint: env.S3_ENDPOINT?.trim().replace(/\/+$/, ""),
+      ...(this.supabaseEndpoint ? { requestChecksumCalculation: "WHEN_REQUIRED", responseChecksumValidation: "WHEN_REQUIRED" } as const : {}),
+      region: env.S3_REGION.trim(),
       forcePathStyle: env.S3_FORCE_PATH_STYLE === "true",
-      credentials: { accessKeyId: env.S3_ACCESS_KEY_ID, secretAccessKey: env.S3_SECRET_ACCESS_KEY },
+      credentials: { accessKeyId: env.S3_ACCESS_KEY_ID.trim(), secretAccessKey: env.S3_SECRET_ACCESS_KEY.trim() },
     });
   }
 
   async put(input: StoreObjectInput): Promise<StoredObject> {
     const response = await this.client.send(new PutObjectCommand({
-      Bucket: env.S3_BUCKET,
+      Bucket: env.S3_BUCKET?.trim(),
       Key: input.key,
       Body: input.bytes,
       ContentType: input.contentType,
       Metadata: input.metadata,
-      ServerSideEncryption: "AES256",
+      ...(this.supabaseEndpoint ? {} : { ServerSideEncryption: "AES256" as const }),
     }));
     return { key: input.key, etag: response.ETag };
   }
 
+  async remove(key: string) {
+    await this.client.send(new DeleteObjectCommand({Bucket:env.S3_BUCKET?.trim(),Key:key}));
+  }
+
   async get(key: string) {
     try {
-      const response = await this.client.send(new GetObjectCommand({ Bucket: env.S3_BUCKET, Key: key }));
+      const response = await this.client.send(new GetObjectCommand({ Bucket: env.S3_BUCKET?.trim(), Key: key }));
       if (!response.Body) return null;
       return { bytes: await response.Body.transformToByteArray(), contentType: response.ContentType ?? "application/octet-stream" };
     } catch (error) {

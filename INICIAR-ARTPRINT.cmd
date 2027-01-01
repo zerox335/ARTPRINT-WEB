@@ -2,7 +2,7 @@
 setlocal
 cd /d "%~dp0"
 
-set "APP_URL=http://127.0.0.1:3000"
+set "APP_URL=http://localhost:3000"
 
 where node.exe >nul 2>nul || goto missing_node
 where pnpm.cmd >nul 2>nul || goto missing_pnpm

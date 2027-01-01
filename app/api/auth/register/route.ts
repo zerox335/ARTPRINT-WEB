@@ -8,7 +8,7 @@ import { apiError, assertRateLimit, assertSameOrigin, clientKey } from "@/src/sh
 export async function POST(request: NextRequest) {
   try {
     assertSameOrigin(request);
-    assertRateLimit(`register:${clientKey(request)}`, 5, 15 * 60 * 1000);
+    await assertRateLimit(`register:${clientKey(request)}`, 5, 15 * 60 * 1000);
     const input = registerSchema.parse(await request.json());
     const user = await prisma.user.create({ data: { name: input.name, email: input.email, phone: input.phone, passwordHash: await hashPassword(input.password) } });
     await createSession(user.id, { userAgent: request.headers.get("user-agent") ?? undefined });

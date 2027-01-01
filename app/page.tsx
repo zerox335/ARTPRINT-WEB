@@ -1,3 +1,6 @@
+import { currentUser } from "@/src/modules/identity/infrastructure/session";
+import { getStoreSettings } from "@/src/modules/settings/infrastructure/store-settings";
+import { whatsappContactUrl } from "@/src/modules/whatsapp/domain/contact";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -20,9 +23,12 @@ import {
 import { ProductCard } from "@/components/product-card";
 import { catalogRepository } from "@/src/modules/catalog/infrastructure/catalog-repository";
 
+export const dynamic = "force-dynamic";
+export const metadata = { alternates: {canonical:"/"} };
+
 export default async function HomePage() {
-  const [products, categories] = await Promise.all([catalogRepository.listProducts(), catalogRepository.listCategories()]);
-  const featured = products.filter((product) => product.featured).slice(0, 3);
+  const [result, categories, user] = await Promise.all([catalogRepository.listPage({}, 1, 12), catalogRepository.listCategories(), currentUser()]);
+  const featured = result.products.filter(product => product.mockupStatus !== "REFERENCE_ONLY" && product.variants.some(v=>v.available)).slice(0, 3);
   const structuredData = {
     "@context": "https://schema.org",
     "@graph": [
@@ -30,8 +36,7 @@ export default async function HomePage() {
       { "@type": "WebSite", "@id": `${process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"}/#website`, name: "ArtPrint", url: process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000", inLanguage: "es-CO", publisher: { "@id": `${process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"}/#organization` } },
     ],
   };
-  const whatsappNumber = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER ?? "573001234567";
-  const whatsappMessage = encodeURIComponent("Hola, tengo una idea y quiero ayuda para convertirla en un diseño personalizado.");
+  const whatsapp = whatsappContactUrl((await getStoreSettings()).whatsappNumber, "Hola, tengo una idea y quiero ayuda para convertirla en un diseño personalizado.");
 
   return (
     <>
@@ -44,7 +49,7 @@ export default async function HomePage() {
             <p className="lead">Crea camisetas, mugs, termos y carcasas con tus fotos, textos o ideas. Mira cómo quedará y conoce el precio antes de comprar.</p>
             <div className="hero-actions">
               <Link className="button button-gradient" href="/catalogo">Personalizar un producto <ArrowRight size={18} /></Link>
-              <a className="button button-secondary" href={`https://wa.me/${whatsappNumber}?text=${whatsappMessage}`} target="_blank" rel="noreferrer"><MessageCircle size={18} /> Pedir ayuda con mi diseño</a>
+              {whatsapp && <a className="button button-secondary" href={whatsapp} target="_blank" rel="noreferrer"><MessageCircle size={18} /> Pedir ayuda con mi diseño</a>}
             </div>
             <div className="trust-row"><span><BadgeCheck size={17} /> Prueba digital incluida</span><span><ShieldCheck size={17} /> Pago protegido</span><span><Truck size={17} /> Envíos nacionales</span></div>
           </div>
@@ -63,11 +68,11 @@ export default async function HomePage() {
         <Link href="/carcasas"><span><Smartphone size={22} /></span><div><strong>Carcasas</strong><small>Busca el modelo exacto</small></div><ArrowRight size={17} /></Link>
       </nav>
 
-      <section className="home-section container">
-        <div className="section-head"><div><p className="eyebrow">Los más elegidos</p><h2 className="section-title">Empieza con uno de estos favoritos</h2></div><p>Escoge el producto que más te guste. Puedes personalizarlo tú mismo o contarnos qué necesitas.</p></div>
-        <div className="product-grid">{featured.map((product) => <ProductCard key={product.id} product={product} />)}</div>
+      {featured.length > 0 && <section className="home-section container">
+        <div className="section-head"><div><p className="eyebrow">Productos destacados</p><h2 className="section-title">Empieza con uno de estos productos</h2></div><p>Escoge el producto que más te guste. Puedes personalizarlo tú mismo o contarnos qué necesitas.</p></div>
+        <div className="product-grid">{featured.map((product) => <ProductCard key={product.id} product={product} canEdit={user?.role === "ADMIN"} />)}</div>
         <div className="section-action"><Link className="button button-secondary" href="/catalogo">Ver todos los productos <ArrowRight size={17} /></Link></div>
-      </section>
+      </section>}
 
       <section className="container design-help-section">
         <div className="design-help-copy">
@@ -75,7 +80,7 @@ export default async function HomePage() {
           <h2>¿Tienes la idea, pero no el diseño?</h2>
           <p>Cuéntanos para quién es, qué quieres transmitir y qué producto te gusta. Puedes dejar instrucciones al personalizar o escribirnos directamente.</p>
           <div className="design-help-actions">
-            <a className="button button-primary" href={`https://wa.me/${whatsappNumber}?text=${whatsappMessage}`} target="_blank" rel="noreferrer"><MessageCircle size={18} /> Contar mi idea</a>
+            {whatsapp && <a className="button button-primary" href={whatsapp} target="_blank" rel="noreferrer"><MessageCircle size={18} /> Contar mi idea</a>}
             <Link className="text-link" href="/catalogo">Prefiero diseñarlo yo <ArrowRight size={16} /></Link>
           </div>
         </div>

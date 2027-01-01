@@ -7,6 +7,7 @@ const nextConfig: NextConfig = {
   images: {
     formats: ["image/avif", "image/webp"],
     remotePatterns: [],
+    localPatterns: [{ pathname: "/products/**" }, { pathname: "/brand/**" }, { pathname: "/api/catalog-images/**" }],
   },
   async headers() {
     return [

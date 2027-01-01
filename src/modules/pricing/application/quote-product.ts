@@ -1,3 +1,5 @@
+import { getStoreSettings } from "@/src/modules/settings/infrastructure/store-settings";
+import type { StoreSettings } from "@/src/modules/settings/domain/store-settings";
 import { catalogRepository } from "@/src/modules/catalog/infrastructure/catalog-repository";
 import {
   calculateQuote,
@@ -5,17 +7,19 @@ import {
   type QuoteRequest,
 } from "@/src/modules/pricing/domain/price-engine";
 
-export async function quoteProduct(request: QuoteRequest): Promise<PriceQuote> {
+export async function quoteProduct(request: QuoteRequest, suppliedSettings?: StoreSettings): Promise<PriceQuote> {
+  const settings = suppliedSettings ?? await getStoreSettings();
   const product = await catalogRepository.findByVariantId(request.variantId);
   if (!product) throw new Error("Product variant not found");
   const variant = product.variants.find((item) => item.id === request.variantId);
-  if (!variant || !variant.available) throw new Error("Product variant is unavailable");
+  if (!variant || !variant.available || (variant.availableQuantity !== undefined && request.quantity > variant.availableQuantity)) throw new Error("OUT_OF_STOCK");
+  if (product.categorySlug === "textiles" && variant.technique && request.technique !== variant.technique) throw new Error("INVALID_TECHNIQUE");
   const areaPrices = Object.fromEntries(
     product.printAreas.map((area) => [
       area.key,
       area.key.includes("sleeve")
-        ? { SMALL: 0, MEDIUM: 2000, LARGE: 4000 }
-        : { SMALL: 5000, MEDIUM: 8000, LARGE: 12000 },
+        ? settings.sleeve
+        : settings.area,
     ]),
   );
 
@@ -28,13 +32,9 @@ export async function quoteProduct(request: QuoteRequest): Promise<PriceQuote> {
       basePrice: product.basePrice,
       variantModifier: variant.priceModifier,
       areaPrices,
-      techniqueModifiers: { DTF: 0, Sublimación: 0, "Vinilo textil": 2000, "Vinilo premium": 2500, UV: 4000, "Sublimación 3D": 5000 },
-      personalizedTextPrice: 3000,
-      volumeTiers: [
-        { minimum: 12, discountPercent: 5 },
-        { minimum: 25, discountPercent: 10 },
-        { minimum: 50, discountPercent: 15 },
-      ],
+      techniqueModifiers: settings.techniqueModifiers,
+      personalizedTextPrice: settings.personalizedTextPrice,
+      volumeTiers: settings.volumeTiers,
     },
     request,
   );

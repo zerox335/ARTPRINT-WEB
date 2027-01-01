@@ -26,13 +26,14 @@ export async function activateCaseReference(productId: string, input: CaseRefere
 
   const mockupId = `mockup-${randomUUID()}`;
   const areaId = `area-${randomUUID()}`;
-  const exclusion = input.exclusion ? { id: `exclusion-${randomUUID()}`, ...input.exclusion } : null;
+  const exclusions = (input.exclusions ?? (input.exclusion ? [input.exclusion] : [])).map(exclusion=>({ id: `exclusion-${randomUUID()}`, ...exclusion }));
   const imageUrl = `/api/uploads/${asset.id}`;
   const nextMetadata = {
     ...currentMetadata,
     mockupStatus: "CALIBRATED",
     activePrintAreaIds: [areaId],
-    printExclusions: exclusion ? { [areaId]: [exclusion] } : {},
+    printAreaShapes: { [areaId]: { shape: input.area.shape ?? "RECTANGLE", ...(input.area.radius !== undefined ? { radius: input.area.radius } : {}), ...(input.area.points ? { points: input.area.points } : {}) } },
+    printExclusions: exclusions.length ? { [areaId]: exclusions } : {},
   };
 
   return prisma.$transaction(async (transaction) => {

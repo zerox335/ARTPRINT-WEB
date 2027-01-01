@@ -30,6 +30,13 @@ describe("admin catalog product input", () => {
     expect(parsed.mockups[0]?.printAreas[0]?.exclusions).toHaveLength(1);
   });
 
+  it("accepts a contour and independent circular and oval protected zones",()=>{
+    const area=validProduct.mockups[0].printAreas[0];
+    const result=catalogProductInputSchema.parse({...validProduct,mockups:[{...validProduct.mockups[0],printAreas:[{...area,shape:"POLYGON",points:[{x:0,y:0},{x:100,y:0},{x:75,y:100},{x:0,y:100}],exclusions:[{name:"Lente 1",x:30,y:10,width:8,height:8,shape:"CIRCLE"},{name:"Lente 2",x:42,y:10,width:10,height:8,shape:"ELLIPSE"}]}]}]});
+    expect(result.mockups[0]?.printAreas[0]?.shape).toBe("POLYGON");
+    expect(result.mockups[0]?.printAreas[0]?.exclusions.map(e=>e.shape)).toEqual(["CIRCLE","ELLIPSE"]);
+  });
+
   it("rejects printable rectangles that escape the mockup", () => {
     const result = catalogProductInputSchema.safeParse({ ...validProduct, mockups: [{ ...validProduct.mockups[0], printAreas: [{ ...validProduct.mockups[0].printAreas[0], x: 80, width: 30 }] }] });
     expect(result.success).toBe(false);
@@ -45,4 +52,10 @@ describe("admin catalog product input", () => {
     expect(result.success).toBe(false);
     if (!result.success) expect(result.error.issues.map((issue) => issue.path.join("."))).toEqual(expect.arrayContaining(["brand", "deviceModel"]));
   });
+});
+
+it("can save a draft before pricing but never publish it at zero", () => {
+  const draft = { ...validProduct, basePrice: 0, status: "DRAFT" };
+  expect(catalogProductInputSchema.safeParse(draft).success).toBe(true);
+  expect(catalogProductInputSchema.safeParse({ ...draft, status: "ACTIVE" }).success).toBe(false);
 });
