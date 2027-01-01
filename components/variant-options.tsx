@@ -9,11 +9,11 @@ const color = (variant:ProductVariantView) => variant.color || "Color estándar"
 const size = (variant:ProductVariantView) => variant.size || "Única";
 const distinct = <T,>(values:T[]) => [...new Set(values)];
 
-export function VariantOptions({ variants, selected, onSelect, textile = false }: { variants: ProductVariantView[]; selected: string; onSelect: (id: string)=>void; textile?:boolean }) {
+export function VariantOptions({ variants, selected, onSelect, textile = false, inquiry = false }: { variants: ProductVariantView[]; selected: string; onSelect: (id: string)=>void; textile?:boolean; inquiry?:boolean }) {
   if (!textile) return <div className="option-cards" role="group" aria-label="Variante">
-    {variants.map(variant=><button key={variant.id} type="button" className={variant.id===selected ? "option-card selected" : "option-card"} aria-pressed={variant.id===selected} disabled={!variant.available} onClick={()=>onSelect(variant.id)}>
+    {variants.map(variant=><button key={variant.id} type="button" className={variant.id===selected ? "option-card selected" : "option-card"} aria-pressed={variant.id===selected} disabled={!variant.available && !inquiry} onClick={()=>onSelect(variant.id)}>
       {variant.colorHex && /^#[0-9a-f]{6}$/i.test(variant.colorHex) && <span className="variant-swatch" style={{backgroundColor:variant.colorHex}} aria-hidden="true"/>}
-      {variant.name}{!variant.available ? " · Agotado" : ""}
+      {variant.name}{!variant.available && !inquiry ? " · Agotado" : ""}
     </button>)}
   </div>;
   const current = variants.find(v=>v.id===selected) ?? variants.find(v=>v.available) ?? variants[0];

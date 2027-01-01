@@ -32,7 +32,7 @@ function dbProductWhere(where?: { slug?: string; variantId?: string; category?: 
     ...(where?.variantId ? { variants: { some: { id: where.variantId, active: true } } } : {}),
     AND: searchTerms(where?.query).map(terms => ({ OR: terms.flatMap(term => [
       { name: contains(term) }, { shortDescription: contains(term) }, { description: contains(term) },
-      { category: { name: contains(term) } },
+      { category: { name: { equals: term, mode: "insensitive" as const } } },
       { variants: { some: { active: true, OR: [{sku: contains(term)}, {name: contains(term)}, {material: contains(term)}] } } },
     ]) })),
   };

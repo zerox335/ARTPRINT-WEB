@@ -19,7 +19,7 @@ export async function ProductCard({ product, canEdit = false }: { product: Produ
       <div className="product-card-body">
         <span>{product.readyMade && product.designTheme ? product.designTheme : product.categoryName}</span>
         <Link href={`/productos/${product.slug}`}><h3>{product.name}</h3></Link>
-        <div><strong>Desde {formatMoney(minimumCatalogPrice(product, settings.techniqueModifiers))}</strong><small>{product.readyMade ? "Diseño listo" : "Personalizable"}</small></div>
+        <div><strong>{product.id.startsWith("ap27-") && !product.variants.some(v=>v.available) ? "Aprox. desde " : "Desde "}{formatMoney(minimumCatalogPrice(product, settings.techniqueModifiers))}</strong><small>{product.readyMade ? "Diseño listo" : product.customizable ? "Personalizable" : "Sin impresión"}</small></div>
         <ProductAdminActions canEdit={canEdit} productId={product.id} productName={product.name} />
       </div>
     </article>
